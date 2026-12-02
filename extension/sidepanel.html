@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MolmoWeb</title>
+<link rel="stylesheet" href="fonts/lato.css">
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+
+<div class="terms" id="terms">
+  <div class="terms-card">
+    <h1>Terms of Use</h1>
+    <p>By using MolmoWeb, you agree to Ai2&rsquo;s
+      <a href="https://allenai.org/terms/2024-09-25" target="_blank" rel="noopener">Terms of Use</a> and
+      <a href="https://allenai.org/responsible-use" target="_blank" rel="noopener">Responsible Use Guidelines</a>,
+      and acknowledge Ai2&rsquo;s
+      <a href="https://allenai.org/privacy/2025-02-19" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+    <button type="button" class="primary" id="acceptTermsBtn">Accept terms &amp; use extension</button>
+  </div>
+</div>
+
+<div class="scroll">
+
+  <details class="settings" id="settings">
+    <summary>
+      <span>Agent server</span>
+      <code class="endpoint-peek" id="endpointPeek"></code>
+    </summary>
+    <div class="settings-body">
+      <label>
+        Agent server
+        <input type="text" id="endpoint" spellcheck="false" placeholder="http://localhost:8001">
+        <small>The server that runs the MolmoWeb agent and calls the model.</small>
+      </label>
+      <div class="row">
+        <label>
+          Max steps
+          <input type="number" id="maxSteps" min="1" max="200" value="100">
+        </label>
+      </div>
+      <button type="button" class="ghost" id="testBtn">Test connection</button>
+      <p class="test-result" id="testResult"></p>
+    </div>
+  </details>
+
+  <div class="viewport-bar">
+    <span id="viewportReadout">viewport &mdash;</span>
+    <button type="button" class="link" id="resizeBtn">resize to 1280&times;720</button>
+  </div>
+
+  <form class="task" id="taskForm">
+    <textarea id="goal" rows="5" placeholder="Ask MolmoWeb to do something on this page&hellip;"></textarea>
+    <div class="task-actions">
+      <button type="submit" class="primary" id="runBtn">Run</button>
+      <button type="button" class="stop" id="stopBtn" disabled>Stop</button>
+      <button type="button" class="reset" id="continueBtn" disabled>Continue</button>
+      <button type="button" class="reset" id="resetBtn">Clear</button>
+    </div>
+  </form>
+
+  <p class="status" id="status"></p>
+
+  <div class="steps" id="steps"></div>
+
+  <p class="empty" id="empty">
+    Point this at your model, open the page you want to work on, and describe the task.
+    Every step shows the model's reasoning, the action it chose, and where it clicked.
+  </p>
+
+</div>
+
+<script type="module" src="sidepanel.js"></script>
+</body>
+</html>

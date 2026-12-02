@@ -1,0 +1,56 @@
+# MolmoWeb2-9B SFT stage 2, as trained: 4 nodes x 8 H100 (32 GPUs).
+### model
+model_name_or_path: ${WORK_DIR}/checkpoints/9B_stage1/checkpoint-26000
+trust_remote_code: true
+flash_attn: fa2
+
+### method
+stage: sft
+do_train: true
+finetuning_type: full
+freeze_vision_tower: false
+freeze_multi_modal_projector: false
+freeze_language_model: false
+deepspeed: ${SFT_DIR}/configs/deepspeed/ds_z1.json
+
+### dataset
+dataset: trajectories,pointing,web_grounding,web_grounding_synthetic,safety_v1,safety_v2
+dataset_dir: ${WORK_DIR}/data/stage2/lf_data
+mix_strategy: concat
+template: qwen3_5
+enable_thinking: false
+mask_history: true
+cutoff_len: 16384
+image_max_pixels: 921600
+preprocessing_num_workers: 64
+dataloader_num_workers: 4
+tokenized_path: ${WORK_DIR}/cache/tokenized_stage2
+
+### output
+output_dir: ${WORK_DIR}/checkpoints/9B_stage2
+logging_steps: 10
+save_steps: 1000
+plot_loss: true
+overwrite_output_dir: false
+save_only_model: false
+report_to: none
+
+### train
+# global batch 128 = GPUs x per_device_train_batch_size x gradient_accumulation_steps (here: 32 x 1 x 4)
+# 1 sequence per GPU, as in the run. Qwen3.5's loss is the token mean within a micro-batch, so more rows per GPU
+# weight rows by length instead of equally; change the GPU count only through gradient_accumulation_steps.
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+max_steps: 3521
+learning_rate: 3.0e-6
+adam_beta1: 0.9
+adam_beta2: 0.95
+adam_epsilon: 1.0e-6
+weight_decay: 0.0
+max_grad_norm: 1.0
+warmup_ratio: 0.1
+lr_scheduler_type: cosine_with_min_lr
+lr_scheduler_kwargs: {"min_lr_rate": 0.1}
+bf16: true
+ddp_timeout: 180000000
+gradient_checkpointing: true

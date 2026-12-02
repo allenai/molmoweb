@@ -1,0 +1,560 @@
+# Sites the MolmoWeb agent may visit. One hostname per line; text after # is a comment.
+# Matched exactly after stripping "www."; subdomains must be listed on their own.
+# Source: 556_safe_sites_demo.csv (origin, score, category).
+
+247sports.com                   # Sports news and recruiting
+abcnews.go.com                  # Mainstream news
+admin.google.com                # Business administration and cloud services
+americasfavpet.com              # Pet competition and animal charity fundraising
+app.hubspot.com                 # Business software and CRM
+app.qqcatalyst.com              # Insurance agency management software
+app.studyisland.com             # K–12 educational software
+apps.apple.com                  # App marketplace
+apps.dmac-solutions.net         # Education software and school data management
+archive.org                     # Nonprofit digital library and web archive
+arxiv.org                       # Scholarly research archive
+asta.allen.ai                   # Scientific research assistant
+aternos.org                     # Free Minecraft game-server hosting
+athlonsports.com                # Sports news and media
+atozsports.com                  # Sports news
+auth0.openai.com                # AI chatbot and productivity service
+biblehub.com                    # Religious reference and Bible study
+boardgamearena.com              # Online board games
+boardgamegeek.com               # Board game database and community
+bringatrailer.com               # Online classic-car auction marketplace
+bsky.app                        # Social media
+card.discover.com               # Credit cards and financial services
+cardgames.io                    # Free online card and board games
+chatgpt.com                     # AI chatbot and productivity tool
+chromewebstore.google.com       # Browser extension and theme marketplace
+client.schwab.com               # Financial services and brokerage
+coinmarketcap.com               # Cryptocurrency market data and news
+collider.com                    # Entertainment news and movie reviews
+comfrt.com                      # Apparel and home-goods retail
+comicbook.com                   # Entertainment news and fan culture
+cooking.nytimes.com             # Cooking and recipes
+currently.att.yahoo.com         # News and web portal
+d2l.msu.edu                     # University learning management system
+deepai.org                      # AI creative tools and generators
+dictionary.cambridge.org        # Dictionary and language reference
+digital.fidelity.com            # Financial services and investment brokerage
+disneyworld.disney.go.com       # Theme park travel and resort
+duckduckgo.com                  # Privacy-focused search engine and browser
+eldenring.wiki.fextralife.com   # Video game wiki and guides
+en.wikipedia.org                # Online encyclopedia and reference
+escapefromtarkov.fandom.com     # Video game wiki
+ew.com                          # Entertainment news
+faroutmagazine.co.uk            # Music, film, and culture magazine
+finance.yahoo.com               # Financial news and investing
+forecast.weather.gov            # Government weather forecasts and alerts
+fortnitetracker.com             # Fortnite gaming statistics and player tracker
+fortune.com                     # Business news and rankings
+forums.spacebattles.com         # User-generated fiction and discussion forum
+freeip.me                       # IP lookup and internet tools
+game8.co                        # Gaming guides and news
+gamefaqs.gamespot.com           # Video game reference and community
+gamerant.com                    # Gaming and entertainment news
+games.aarp.org                  # Casual online games
+geediting.com                   # Editing services and editorial blog
+gemini.google.com               # AI assistant and chatbot
+github.com                      # Developer platform and code hosting
+healthy.kaiserpermanente.org    # Healthcare and health insurance
+homes.cs.washington.edu         # University computer science personal-homepage hosting
+huggingface.co                  # AI/ML model and dataset platform
+images.search.yahoo.com         # Web image search
+imgur.com                       # User-generated image and meme community
+informeddelivery.usps.com       # Official postal service
+investor.vanguard.com           # Investment and financial services
+kahoot.com                      # Educational games and learning platform
+launchpad.classlink.com         # Education login and single sign-on portal
+learn.microsoft.com             # Technical documentation and training
+letterboxd.com                  # Social film discovery and reviews
+lichess.org                     # Online chess and gaming
+linktr.ee                       # Link-in-bio and creator platform
+local.newsbreak.com             # Local news aggregator
+login.xfinity.com               # Telecommunications account login
+m.fanfiction.net                # User-generated fanfiction archive
+m.marshalls.com                 # Retail shopping
+m.shein.com                     # Online fashion retail
+m.tjmaxx.tjx.com                # Retail shopping
+m.yelp.com                      # Local business reviews and directory
+member.uhc.com                  # Health insurance member portal
+my.roku.com                     # Streaming service account management
+my.uscis.gov                    # U.S. government immigration services
+myaccount.google.com            # Google account and security services
+myaccount.uscis.gov             # Government immigration services
+news.google.com                 # News aggregator
+nortonsafe.search.ask.com       # Web search engine
+oldnavy.gap.com                 # Clothing retail
+oldschool.runescape.wiki        # gaming reference wiki
+onedrive.live.com               # Cloud storage and productivity software
+online.adp.com                  # Payroll and HR services
+onlineaccess.ncsecu.org         # Credit union online banking
+openai.com                      # AI company and research
+parade.com                      # Entertainment and lifestyle magazine
+passwords.google.com            # Password management and account security
+patch.com                       # Local news and community platform
+pcpartpicker.com                # PC hardware shopping and build-planning
+people.com                      # Celebrity news and lifestyle
+peter-sushko.github.io          # Academic researcher portfolio
+photo.walgreens.com             # Photo printing and retail
+piperwolters.com                # Researcher portfolio and academic publications
+play.google.com                 # App and game marketplace
+pmc.ncbi.nlm.nih.gov            # Government biomedical research archive
+poshmark.com                    # Fashion resale marketplace
+prior.allenai.org               # AI research organization
+pubmed.ncbi.nlm.nih.gov         # Government biomedical literature database
+quickbooks.intuit.com           # Accounting software and business finance
+quizizz.com                     # Educational technology and classroom learning platform
+quizlet.com                     # Educational study tools
+rateyourmusic.com               # Music database and user-review community
+robinhood.com                   # Financial services and investing
+sa.www4.irs.gov                 # Government tax services
+scholar.google.com              # Academic research and scholarly search
+scitechdaily.com                # Science and technology news
+scratch.mit.edu                 # Educational coding and user-generated content platform
+screenrant.com                  # Entertainment news and reviews
+scryfall.com                    # Trading card game card database and search
+search.yahoo.com                # Web search engine and portal
+secure.getjobber.com            # Business software and services
+secure.verizon.com              # Telecommunications and wireless retail
+shopify.com                     # E-commerce platform and business software
+sites.google.com                # Website creation and hosting
+slate.com                       # News and culture magazine
+slickdeals.net                  # Shopping deals and coupons
+sports.yahoo.com                # Sports news and scores
+stackoverflow.com               # Programming Q&A and developer reference
+stardewvalleywiki.com           # Video game reference wiki
+store.steampowered.com          # Video game storefront
+store.tcgplayer.com             # Collectible trading card marketplace
+store.usps.com                  # Official postal service retail and shipping supplies
+student.edgenuity.com           # Online education and student learning platform
+studentaid.gov                  # U.S. government student financial aid
+studio.code.org                 # Educational coding platform
+studio.youtube.com              # Video platform and creator tools
+support.microsoft.com           # Official technology support
+tabs.ultimate-guitar.com        # Music tabs and guitar-learning community
+tanmaygupta.info                # Academic researcher personal website
+thehill.com                     # Political news
+timesofindia.indiatimes.com     # News and media
+tools.usps.com                  # Government postal service and package tracking
+translate.google.com            # Translation and language tool
+travel.state.gov                # Government travel information
+turbotax.intuit.com             # Tax preparation and financial services
+tvtropes.org                    # Pop-culture reference wiki and forums
+twistedsifter.com               # Viral entertainment and human-interest blog
+txn2.healthfusionclaims.com     # Healthcare claims and billing portal
+us.pandora.net                  # Jewelry retail e-commerce
+us.shein.com                    # Online fashion and general merchandise retail
+weather.com                     # Weather forecasts and news
+web.archive.org                 # Web archive and digital library
+wol.jw.org                      # Religious publications and reference library
+word.tips                       # Word games and puzzle-solving tools
+workplaceservices.fidelity.com  # Financial services and workplace retirement benefits
+workspace.google.com            # Business productivity software
+32degrees.com                   # Apparel retail
+aa.com                          # Airline and travel booking
+aarp.org                        # Membership organization, news and lifestyle
+abcya.com                       # Educational games for children
+abercrombie.com                 # Clothing retail
+academy.com                     # Sporting goods retail
+acehardware.com                 # Hardware and home-improvement retail
+adidas.com                      # Sportswear and footwear retail
+adobe.com                       # Software and creative tools
+affirm.com                      # Consumer finance / buy now, pay later
+airbnb.com                      # Travel and vacation-rental marketplace
+alamo.com                       # Car rental and travel services
+alaskaair.com                   # Airline travel and booking
+albumoftheyear.org              # Music reviews and community
+aliexpress.com                  # Online marketplace
+aliexpress.us                   # Online marketplace retail
+allegiant.com                   # Airline and travel booking
+allrecipes.com                  # Recipe and cooking website
+ancestry.com                    # Genealogy and family-history research
+aol.com                         # News and media portal
+apartments.com                  # Apartment rentals and real estate listings
+asos.com                        # Fashion retail
+att.net                         # News and web portal
+auctionninja.com                # Online auctions and estate-sale marketplace
+audible.com                     # Audiobook retail and subscription service
+autoevolution.com               # Automotive news and vehicle specifications
+autotrader.com                  # Automotive marketplace
+autozone.com                    # Automotive parts retail
+avis.com                        # Car rental and travel services
+axios.com                       # Mainstream news and journalism
+axs.com                         # Live event ticketing
+bankofamerica.com               # Banking and financial services
+barclaycardus.com               # Banking and financial services
+barnesandnoble.com              # Online bookstore and general retail
+baseball-reference.com          # Baseball statistics and reference
+basketball-reference.com        # Sports statistics and reference
+basketballnetwork.net           # Basketball sports news and commentary
+basspro.com                     # Outdoor and sporting goods retailer
+bathandbodyworks.com            # Retail — bath, body, fragrance, and home products
+bbc.com                         # Mainstream news and media
+bedbathandbeyond.com            # Home goods retail
+belk.com                        # Department store retail
+biblegateway.com                # Online Bible and Christian reference
+bigbadtoystore.com              # Toy and collectibles retailer
+bing.com                        # Search engine and news portal
+bloomberg.com                   # Financial news and markets
+bloomingdales.com               # Department store retail
+bricklink.com                   # LEGO parts, sets, and collectibles marketplace
+britannica.com                  # Reference encyclopedia and educational media
+budget.com                      # Car rental and travel
+businessinsider.com             # Business and general news
+cabelas.com                     # Outdoor sporting goods retailer
+calculator.net                  # Online calculators and reference
+canva.com                       # Online graphic design and visual collaboration platform
+capitalone.com                  # Banking and financial services
+caranddriver.com                # Automotive news and reviews
+careerbuilder.com               # Employment and job search
+carfax.com                      # Automotive marketplace and vehicle history reports
+cargurus.com                    # Automotive marketplace
+carmax.com                      # Automotive retail
+carnival.com                    # Cruise line and travel booking
+cars.com                        # Automotive marketplace
+carvana.com                     # Online used-car marketplace
+cbr.com                         # Entertainment and pop-culture news
+cbsnews.com                     # Mainstream news and media
+cdc.gov                         # Government public health information
+chegg.com                       # Education and study resources
+chevrolet.com                   # Automotive manufacturer and vehicle shopping
+chewy.com                       # Pet supplies retailer
+chicos.com                      # Women's clothing and accessories retailer
+choicehotels.com                # Hotel booking and travel
+churchofjesuschrist.org         # Religious organization
+cinemark.com                    # Movie theater and ticketing
+citi.com                        # Banking and financial services
+clever.com                      # Education technology platform
+cnbc.com                        # Financial and business news
+cnet.com                        # Technology news and product reviews
+cnn.com                         # Mainstream news
+comparably.com                  # Workplace reviews and career information
+coolmathgames.com               # Family-friendly online games
+costco.com                      # Retail and wholesale shopping
+costcotravel.com                # Travel booking
+courts.mo.gov                   # Government court services and legal information
+crateandbarrel.com              # Home furnishings retail
+crazygames.com                  # Online games portal
+creditkarma.com                 # Personal finance and credit services
+creditonebank.com               # Banking and credit cards
+cricketwireless.com             # Wireless carrier and phone retailer
+crunchyroll.com                 # Anime streaming service
+cvs.com                         # Pharmacy and health retail
+dailymotion.com                 # Video-sharing platform
+delish.com                      # Recipes and cooking
+dell.com                        # Computer and electronics retail
+delta.com                       # Airline and travel
+deltamath.com                   # Educational math learning platform
+depop.com                       # Secondhand fashion marketplace
+desmos.com                      # Educational math tools
+dickssportinggoods.com          # Sporting goods retail
+dictionary.com                  # Dictionary and reference
+discogs.com                     # Music database and marketplace
+dmv.ca.gov                      # Government motor vehicle services
+dndbeyond.com                   # Tabletop role-playing game tools and reference
+doctor.webmd.com                # Healthcare provider directory
+dollar.com                      # Car rental and travel
+dominos.com                     # Restaurant and food delivery
+drugs.com                       # Medication information and health reference
+eatingwell.com                  # Food, recipes, and healthy-living media
+edmunds.com                     # Automotive research and shopping
+enterprise.com                  # Car rental and travel
+eonline.com                     # Celebrity entertainment news
+epicgames.com                   # Digital video game storefront
+epicurious.com                  # Cooking and recipes
+espn.com                        # Sports news and media
+essentiallysports.com           # Sports news
+eventbrite.com                  # Event discovery and ticketing marketplace
+evite.com                       # Online invitations and event planning
+expedia.com                     # Travel booking
+familysearch.org                # Genealogy and historical records
+famousbirthdays.com             # Celebrity entertainment and reference
+fanatics.com                    # Sports merchandise retail
+fandango.com                    # Movie tickets and entertainment
+fashionnova.com                 # Fashion retail e-commerce
+fedex.com                       # Shipping and logistics
+fidelity.com                    # Financial services and investing
+findagrave.com                  # Genealogy and cemetery records
+fire.ca.gov                     # Government wildfire and emergency information
+fiverr.com                      # Freelance services marketplace
+flyfrontier.com                 # Airline travel and flight booking
+foodnetwork.com                 # Cooking and food media
+forbes.com                      # Business and news media
+ford.com                        # Automotive manufacturer and vehicle sales
+fortnite.com                    # Video game publisher and game portal
+foursquare.com                  # Location intelligence and business software
+foxbusiness.com                 # Business and financial news
+foxnews.com                     # Mainstream news
+fragrancenet.com                # Beauty and fragrance retail
+fragrantica.com                 # Perfume encyclopedia, reviews, and community
+freep.com                       # Local news
+ft.com                          # Financial news and journalism
+gamesradar.com                  # Gaming and entertainment news
+gamingbible.com                 # Gaming news and entertainment
+getepic.com                     # Children’s books and educational media
+gettyimages.com                 # Stock photography and editorial media
+gimkit.com                      # Educational games and learning platform
+gofundme.com                    # Crowdfunding and fundraising platform
+goodhousekeeping.com            # Lifestyle and home advice magazine
+goodrx.com                      # Healthcare and prescription drug savings
+google.com                      # Web search engine
+governmentjobs.com              # Government job search and employment
+grammarly.com                   # Writing assistance and productivity software
+groupon.com                     # Deals and discounts marketplace
+guitarcenter.com                # Musical instrument retailer
+harborfreight.com               # tools and hardware retail
+hawaiianairlines.com            # Airline and travel booking
+healthgrades.com                # Healthcare provider directory and health information
+healthline.com                  # Health information and wellness
+healthsafe-id.com               # Healthcare member sign-in portal
+heb.com                         # Grocery retailer
+hertz.com                       # Car rental and travel services
+hgtv.com                        # Home design and lifestyle
+hilton.com                      # Hotel and travel booking
+hobbylobby.com                  # Arts and crafts retail
+hoka.com                        # Footwear and athletic apparel retail
+hollisterco.com                 # Clothing retail
+homedepot.com                   # Home improvement retail
+homes.com                       # Real estate listings
+honda.com                       # Automotive manufacturer and vehicle shopping
+horoscope.com                   # Horoscopes and astrology entertainment
+hotels.com                      # Travel and hotel booking
+hottopic.com                    # Pop-culture clothing and merchandise retailer
+hrblock.com                     # Tax preparation and financial services
+hsn.com                         # Retail and home shopping
+hyatt.com                       # Hotel and travel booking
+ign.com                         # Gaming and entertainment news
+ihg.com                         # Hotel and travel booking
+ikea.com                        # Home furnishings retail
+imdb.com                        # Film and television information and entertainment
+independent.co.uk               # Mainstream news and media
+investopedia.com                # Financial news and education
+irs.gov                         # Government tax services
+islands.com                     # Travel and destination editorial
+jcpenney.com                    # Department store retail
+jetblue.com                     # Airline and travel booking
+jigsawplanet.com                # Online jigsaw puzzles
+joann.com                       # Craft supplies retail
+jw.org                          # Religious organization and Bible resources
+kayak.com                       # Travel booking and flight comparison
+kbb.com                         # Automotive research and vehicle pricing
+khanacademy.org                 # Online education
+kohls.com                       # Department store retail
+landsend.com                    # Clothing and home-goods retailer
+lanebryant.com                  # Women’s apparel retailer
+latimes.com                     # Mainstream news
+lausd.org                       # Public school district and education
+linkedin.com                    # Professional social networking and careers
+livenation.com                  # Live events and ticketing
+llbean.com                      # Outdoor apparel and gear retail
+loft.com                        # Fashion retail
+loopnet.com                     # Commercial real estate marketplace
+lowes.com                       # Home improvement retail
+macys.com                       # Department-store retail
+mapquest.com                    # Maps and navigation
+marriott.com                    # Hotel and travel booking
+mathplayground.com              # Educational math games
+maurices.com                    # Apparel retail
+maxpreps.com                    # High school sports news and scores
+mayoclinic.org                  # Medical and healthcare information
+mcdonalds.com                   # Fast-food restaurant and food ordering
+medicalnewstoday.com            # Health news and medical information
+medicare.gov                    # Government health insurance information
+medlineplus.gov                 # Government health information
+menards.com                     # Home improvement and hardware retailer
+merriam-webster.com             # Dictionary and language reference
+michaelkors.com                 # Fashion retail and e-commerce
+microcenter.com                 # Computer and electronics retail
+mlb.com                         # Professional sports news and entertainment
+mlbtraderumors.com              # Sports news
+mobymax.com                     # Educational software and learning resources
+monopolygo.com                  # Official casual mobile game website
+monster.com                     # Employment and job-search platform
+movoto.com                      # Real estate listings and home-search services
+msn.com                         # News and web portal
+msnbc.com                       # Mainstream news and politics
+myon.com                        # Educational digital library
+nationalcar.com                 # Car rental and travel
+nationalgeographic.com          # Science, nature, and travel media
+nba.com                         # Professional sports league and news
+nbcnews.com                     # Mainstream news media
+nbcsports.com                   # Sports news and media
+ncl.com                         # Cruise line and travel booking
+neimanmarcus.com                # Luxury retail
+neopets.com                     # Online virtual pet game and community
+newegg.com                      # Online electronics and computer retailer
+newspapers.com                  # Historical newspaper archive and genealogy research
+nexusmods.com                   # Video game modding community
+nflshop.com                     # Official NFL sports merchandise retail
+nhl.com                         # Professional sports league and news
+nhs.uk                          # Official public health and medical information
+nike.com                        # Sportswear retail
+nj.com                          # Local news
+nordstrom.com                   # Retail fashion and department store
+npr.org                         # News and media
+nps.gov                         # U.S. government parks and travel information
+nytimes.com                     # Mainstream news
+officedepot.com                 # Office supplies and business retail
+on3.com                         # College and high school sports news
+orbitz.com                      # Online travel booking
+oreillyauto.com                 # Automotive parts retailer
+pandora.com                     # Music and podcast streaming
+papajohns.com                   # Restaurant and online food ordering
+paramountplus.com               # Streaming entertainment
+parentsquare.com                # Education technology platform
+pathofexile.com                 # Official video game website
+paynearme.com                   # Business payments and financial technology
+paypal.com                      # Online payments and financial services
+pcgamer.com                     # Gaming news and reviews
+peacocktv.com                   # Streaming entertainment
+petco.com                       # Pet supplies retail
+petfinder.com                   # Pet adoption and animal welfare
+petsmart.com                    # Pet supplies retailer
+pinterest.com                   # Visual discovery and social media
+pizzahut.com                    # Restaurant and food ordering
+pnc.com                         # Banking and financial services
+polygon.com                     # Gaming and entertainment news
+pricecharting.com               # Collectibles price guides and collection tools
+pro-football-reference.com      # Football statistics and reference
+progressive.com                 # Insurance
+proxibid.com                    # Online auction marketplace
+psychologytoday.com             # Mental health publication and therapist directory
+quill.org                       # Educational literacy platform
+quora.com                       # User-generated Q&A platform
+qvc.com                         # Online retailer and home shopping
+ranjaykrishna.com               # Academic researcher personal website
+redbubble.com                   # User-generated art and print-on-demand marketplace
+redfin.com                      # Real estate listings and services
+rei.com                         # Outdoor recreation retailer
+rent.com                        # Apartment and home rental listings
+rentalcars.com                  # Travel and car rental booking
+repairpal.com                   # Automotive repair services and information
+resetera.com                    # Gaming and general-interest discussion forum
+resy.com                        # Restaurant reservations and dining discovery
+reuters.com                     # News and journalism
+revolve.com                     # Fashion retail
+rottentomatoes.com              # Movie and TV reviews
+royalcaribbean.com              # Cruise travel
+samsung.com                     # Consumer electronics retail
+sanmar.com                      # Wholesale apparel and accessories
+sce.com                         # Electric utility and customer services
+sciencedirect.com               # Academic research and scientific journals
+scribd.com                      # Online document and ebook library
+seamless.com                    # Food delivery and takeout
+seatgeek.com                    # Live-event ticket marketplace
+semanticscholar.org             # Academic research and scholarly literature
+sephora.com                     # Beauty and cosmetics retail
+serebii.net                     # Pokémon gaming news and reference
+sfgate.com                      # Local news and media
+shutterstock.com                # Stock photos, video, and creative media marketplace
+si.com                          # Sports news and media
+sierra.com                      # Retail apparel and outdoor goods
+signupgenius.com                # Event and volunteer sign-up platform
+simplyrecipes.com               # Cooking and recipes
+skechers.com                    # Footwear and apparel retail
+smartinmate.com                 # Corrections communications services
+sofi.com                        # Online banking and financial services
+southernliving.com              # Lifestyle, food, home, and travel magazine
+spanishdict.com                 # Language-learning dictionary and translation
+spectrum.net                    # Telecommunications provider and account portal
+spirit.com                      # Airline and travel booking
+sporcle.com                     # Trivia and quiz website
+sportsmans.com                  # Outdoor and sporting goods retailer
+spotify.com                     # Music streaming
+ssa.gov                         # U.S. government social services
+staples.com                     # Office supplies and retail
+starfall.com                    # Children’s educational games and learning resources
+stubhub.com                     # Event ticket marketplace
+summitracing.com                # Automotive parts and racing equipment retailer
+sweetwater.com                  # Musical instrument and pro-audio retailer
+symbolab.com                    # Educational math solver
+tabroom.com                     # Speech and debate tournament management
+tacobell.com                    # Fast-food restaurant and online ordering
+talbots.com                     # Women's clothing retail
+tasteofhome.com                 # Recipes and cooking lifestyle
+tcgplayer.com                   # Collectible trading card marketplace
+teacherspayteachers.com         # Educational resources marketplace
+techcrunch.com                  # Technology news
+techradar.com                   # Technology news and reviews
+tesla.com                       # Automotive and clean-energy retail
+theaet.com                      # Agricultural education and CTE tracking software
+thecooldown.com                 # Environmental news and lifestyle
+thegamer.com                    # Gaming news and reviews
+theguardian.com                 # Mainstream news and journalism
+thekitchn.com                   # Food and cooking publication
+thepioneerwoman.com             # Cooking and lifestyle magazine
+therapynotes.com                # Behavioral-health practice management software
+thesaurus.com                   # Online thesaurus and language reference
+thestreet.com                   # Financial news and investing
+theverge.com                    # Technology news and reviews
+threads.net                     # Social networking and microblogging
+thriftbooks.com                 # Online bookstore and book retailer
+thrifty.com                     # Car rental and travel
+ticketmaster.com                # Event ticketing
+timeanddate.com                 # Time, calendar, and reference tools
+timestables.com                 # Educational math learning
+tock.com                        # Restaurant reservations and dining experiences
+tomsguide.com                   # Technology news, reviews, and buying guides
+torrid.com                      # Fashion and apparel retail
+toyota.com                      # Automotive manufacturer and vehicle shopping
+trackwrestling.com              # Wrestling sports and event management
+tractorsupply.com               # Retail — farm, ranch, pet, and outdoor supplies
+tradingview.com                 # Financial markets and trading platform
+trulia.com                      # Real estate listings and neighborhood information
+turo.com                        # Car rental marketplace
+tvinsider.com                   # TV entertainment news and listings
+twitch.tv                       # Live-streaming and gaming platform
+typing.com                      # Educational typing and technology-learning platform
+ugg.com                         # Footwear and apparel retail
+uline.com                       # Shipping and business supplies retailer
+ulta.com                        # Beauty retail
+uniqlo.com                      # Apparel retail
+ups.com                         # Shipping and logistics
+upwork.com                      # Freelance work marketplace
+usaa.com                        # Banking and insurance services
+usajobs.gov                     # Government employment and job listings
+usatoday.com                    # mainstream news
+uscis.gov                       # Government immigration services
+usmagazine.com                  # Celebrity news and entertainment
+usps.com                        # Government postal and shipping services
+va.gov                          # Government healthcare and veterans’ services
+verizon.com                     # Telecommunications and wireless retail
+victoriassecret.com             # Lingerie and apparel retail
+vitals.com                      # Healthcare provider directory and reviews
+vividseats.com                  # Event ticket marketplace
+vlr.gg                          # Valorant esports news, stats, and forums
+vocabulary.com                  # Educational dictionary and vocabulary learning
+vrbo.com                        # Vacation rentals and travel booking
+walgreens.com                   # Pharmacy and health retail
+wayfair.com                     # Online home-furnishings retailer
+waze.com                        # Navigation and driving services
+weather.gov                     # Government weather and forecasts
+webmd.com                       # Health information and medical reference
+webstaurantstore.com            # Commercial restaurant supplies retail
+webtoons.com                    # Webcomics and digital comics platform
+wellsfargo.com                  # Banking and financial services
+wheeloffortune.com              # Television game show and entertainment
+who.int                         # Public health organization
+wikihow.com                     # How-to reference and lifestyle
+wikipedia.org                   # Online encyclopedia and reference
+wolframalpha.com                # Computational knowledge and reference
+wordreference.com               # Language dictionary and reference
+wunderground.com                # Weather forecasts and news
+xbox.com                        # Official gaming and console storefront
+xfinity.com                     # Telecommunications and internet services
+yahoo.com                       # News and web portal
+yardbarker.com                  # Sports news and entertainment
+zappos.com                      # Online footwear and apparel retail
+zara.com                        # Fashion retail
+zazzle.com                      # Personalized gifts and custom-design marketplace
+zencare.co                      # Mental health and therapist directory
+zennioptical.com                # Online eyewear retailer
+zillow.com                      # Real estate listings and home-search platform
+ziprecruiter.com                # Job search and employment
+zomato.com                      # Food delivery and restaurant discovery
+zoom.us                         # Video conferencing and business collaboration software
+www1.flightrising.com           # Online fantasy game and community
+www2.hm.com                     # Fashion and clothing retail
+zixianma.github.io              # Academic researcher portfolio

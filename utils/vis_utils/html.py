@@ -6,6 +6,7 @@ import fasthtml.common as ft
 def create_page(elements: list[ft.FT]) -> ft.FT:
     return ft.Html(
         ft.Head(
+            ft.Meta(charset="utf-8"),
             ft.picolink,
             ft.Link(
                 rel="stylesheet",

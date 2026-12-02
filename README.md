@@ -3,38 +3,31 @@
 </p>
 
 <p align="center">
-  <a href="https://arxiv.org/pdf/2604.08516">Paper</a> &nbsp;|&nbsp;
-  <a href="https://allenai.org/blog/molmoweb">Blog Post</a> &nbsp;|&nbsp;
+  <a href="https://allenai.org/papers/molmoweb2">Paper</a> &nbsp;|&nbsp;
+  <a href="https://allenai.org/blog/molmoweb2">Blog Post</a> &nbsp;|&nbsp;
   <a href="https://molmoweb.allen.ai">Demo</a> &nbsp;|&nbsp;
-  <a href="https://huggingface.co/collections/allenai/molmoweb">Models</a> &nbsp;|&nbsp;
-  <a href="https://huggingface.co/collections/allenai/molmoweb-data">Data</a>
+  <a href="https://huggingface.co/collections/allenai/molmoweb2">Models</a> &nbsp;|&nbsp;
+  <a href="https://huggingface.co/collections/allenai/molmoweb2-data">Data</a>
 </p>
 
 ---
 
-**MolmoWeb** is an open multimodal web agent built by [Ai2](https://allenai.org). Given a natural-language task, MolmoWeb autonomously controls a web browser -- clicking, typing, scrolling, and navigating -- to complete the task. This repository contains the agent code, inference client, evaluation benchmarks, and everything needed to reproduce the results from the paper.
+**MolmoWeb** is an open multimodal web agent built by [Ai2](https://allenai.org). Given a natural-language task,
+it controls a web browser (clicking, typing, scrolling and navigating) to complete it. This repository contains
+**MolmoWeb 2**: the agent, the evaluation benchmarks, and the code to reproduce its SFT and RL training.
+
+MolmoWeb 1 (the Molmo-based models, their training code and the annotation tool) is frozen at tag
+[`v1.0`](https://github.com/allenai/molmoweb/tree/v1.0) and branch `molmoweb1`.
 
 ## Table of Contents
 
 - [Models](#models)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
-  - [Download the Model](#1-download-the-model)
-  - [Start the Model Server](#2-start-the-model-server)
-  - [Test the Model](#3-test-the-model)
-- [Inference Client](#inference-client)
-  - [Single Query](#single-query)
-  - [Batch Queries](#batch-queries)
-  - [Extract Accessibility Tree](#extract-accessibility-tree)
+- [Chrome Extension](#chrome-extension)
 - [Benchmarks](#benchmarks)
-- [Annotation Tool](annotation/README.md)
 - [Training](#training)
-  - [Setup](#setup)
-  - [Downloading Data](#downloading-data)
-  - [Visualizing Data](#visualizing-data)
-  - [Downloading Pretrained Checkpoints](#downloading-pretrained-checkpoints)
-  - [SFT Training](#sft-training)
-- [Grounding Evaluation](#grounding-evaluation)
+- [Repository Layout](#repository-layout)
 - [Citation](#citation)
 - [License](#license)
 
@@ -42,18 +35,45 @@
 
 ## Models
 
-| Model | Parameters | HuggingFace |
-|-------|-----------|-------------|
-| MolmoWeb-8B | 8B | [allenai/MolmoWeb-8B](https://huggingface.co/allenai/MolmoWeb-8B) |
-| MolmoWeb-4B | 4B | [allenai/MolmoWeb-4B](https://huggingface.co/allenai/MolmoWeb-4B) |
-| MolmoWeb-8B-Native | 8B | [allenai/MolmoWeb-8B-Native](https://huggingface.co/allenai/MolmoWeb-8B-Native) |
-| MolmoWeb-4B-Native | 4B | [allenai/MolmoWeb-4B-Native](https://huggingface.co/allenai/MolmoWeb-4B-Native) |
+All models are in the [MolmoWeb 2 collection](https://huggingface.co/collections/allenai/molmoweb2) on HuggingFace,
+and the training data is in [MolmoWeb 2 Data](https://huggingface.co/collections/allenai/molmoweb2-data):
 
-The first two models (MolmoWeb-8B and MolmoWeb-4B) are Huggingface/transformers-compatible (see [example usage](https://huggingface.co/allenai/MolmoWeb-8B#quick-start) on Huggingface); and the last two (MolmoWeb-8B-Native and MolmoWeb-4B-Native) are molmo-native checkpoints. 
+| Dataset | Contents |
+|---------|----------|
+| [MolmoWebMix2](https://huggingface.co/datasets/allenai/MolmoWebMix2) | 62K web trajectories (screenshots + actions): long-tail websites, harder tasks, multi-website tasks, safety refusals, and filtered MolmoWebMix |
+| [MolmoWebMix2-Grounding](https://huggingface.co/datasets/allenai/MolmoWebMix2-Grounding) | 71K grounding examples: pointing on natural images and element grounding on web screenshots |
+| [MolmoWebMix2-VQA](https://huggingface.co/datasets/allenai/MolmoWebMix2-VQA) | 71K screenshot question-answering examples |
 
-**Collections:**
-- [All MolmoWeb Models](https://huggingface.co/collections/allenai/molmoweb)
-- [MolmoWeb Training Data](https://huggingface.co/collections/allenai/molmoweb-data)
+`sft/data/prepare_data.py` downloads all three and lays them out for the SFT code.
+
+| Model | Base model | Training |
+|-------|-----------|----------|
+| MolmoWeb2-4B | Qwen3.5-4B | SFT stage 1 + stage 2, then RL |
+| MolmoWeb2-9B | Qwen3.5-9B | SFT stage 1 + stage 2, then RL |
+| MolmoWeb2-27B | Qwen3.6-27B | SFT stage 1 + stage 2, then RL |
+
+The model sees the task, the last 30 steps as text and the current screenshot, and replies with a thought plus one
+`computer_use` tool call (clicks in 0-1000 coordinates).
+
+### Results
+
+| Model | WebVoyager | Online-Mind2Web | DeepShop | WebTailBench2 (process / outcome) | Odysseys (rubric avg / perfect) |
+|-------|-----------|-----------------|----------|-----------------------------------|---------------------------------|
+| MolmoWeb2-4B, SFT stage 1 | 76.6 | 50.3 | 36.2 | 28.8 / 14.7 | 41.9 / 13.0 |
+| MolmoWeb2-4B, SFT stage 2 | 83.9 | 52.6 | 51.3 | 42.3 / 21.1 | 46.1 / 19.3 |
+| **MolmoWeb2-4B** (RL) | 89.1 | 60.3 | 62.4 | 55.3 / 34.2 | 55.3 / 30.5 |
+| MolmoWeb2-9B, SFT stage 1 | 78.2 | 48.9 | 31.1 | 29.7 / 15.2 | 44.6 / 13.5 |
+| MolmoWeb2-9B, SFT stage 2 | 86.2 | 54.3 | 51.3 | 42.8 / 23.6 | 50.9 / 20.7 |
+| **MolmoWeb2-9B** (RL) | 88.5 | 66.8 | 65.8 | 52.7 / 34.5 | 63.2 / 38.5 |
+| MolmoWeb2-27B, SFT stage 1 | 82.4 | 58.7 | 37.1 | 32.5 / 16.9 | 53.3 / 20.2 |
+| MolmoWeb2-27B, SFT stage 2 | 91.0 | 64.8 | 61.6 | 53.7 / 32.7 | 63.0 / 37.8 |
+| **MolmoWeb2-27B** (RL) | 94.2 | 75.3 | 68.4 | 67.2 / 41.6 | 73.3 / 46.0 |
+
+Success rates (%). Browser Use environment, up to 100 steps, 1280x720 viewport, sampling with temperature 0.7 and
+top_p 0.8 (the `benchmarks` defaults). Each benchmark is run once and judged three times; the table reports the
+average. Online-Mind2Web is judged with WebJudge and WebTailBench2 with the Universal Verifier, both with GPT-6 Luna.
+For MolmoWeb2-27B (RL), the Online-Mind2Web and Odysseys scores were judged by the benchmarks' authors for their
+official leaderboards.
 
 ---
 
@@ -72,11 +92,16 @@ uv venv --python ">=3.10,<3.13"
 uv sync
 
 # Install Playwright browsers (needed for local browser control)
-uv run playwright install
 uv run playwright install --with-deps chromium
 ```
 
----
+Serving a model needs [vLLM](https://docs.vllm.ai), installed separately on a GPU machine. We use vLLM 0.19.1 with
+transformers 5.18.0; newer transformers releases (e.g. 5.25) fail to start the server:
+
+```bash
+uv venv vllm-env --python 3.12
+uv pip install --python vllm-env/bin/python "vllm==0.19.1" "transformers==5.18.0"
+```
 
 ### Environment Variables
 
@@ -88,406 +113,139 @@ export BROWSERBASE_PROJECT_ID="your-browserbase-project-id"
 # Browser Use Cloud (required when --env_type browser_use)
 export BROWSER_USE_API_KEY="your-browser-use-api-key"
 
-# Google Gemini (required for gemini_cua, gemini_axtree, and Gemini-based judges)
+# OpenAI (judges: webvoyager, WebJudge, Universal Verifier; and the gpt_axtree agent)
+export OPENAI_API_KEY="your-openai-api-key"
+
+# Google Gemini (gemini_cua / gemini_axtree agents and Gemini-based judges)
 export GOOGLE_API_KEY="your-google-api-key"
 
-# OpenAI (required for gpt_axtree and GPT-based judges like webvoyager)
-export OPENAI_API_KEY="your-openai-api-key"
+# Anthropic (opus5_solver agent)
+export ANTHROPIC_API_KEY="your-anthropic-api-key"
 ```
 
 ---
 
 ## Quick Start
 
-Three helper scripts in `scripts/` let you download weights, start the server, and test it end-to-end.
-
-### 1. Download the Model
+### 1. Serve MolmoWeb 2 with vLLM
 
 ```bash
-bash scripts/download_weights.sh                                  # MolmoWeb-8B (default)
-bash scripts/download_weights.sh allenai/MolmoWeb-4B-Native       # MolmoWeb-4B Native
+vllm serve allenai/molmoweb2_9B --port 8005 --max-model-len 65536    # or allenai/molmoweb2_4B, allenai/molmoweb2_27B
 ```
 
-This downloads the weights to `./checkpoints/<model-name>`.
+vLLM downloads the model from HuggingFace and serves it with the chat template in the repo, which is the one the
+model was trained with. Don't pass `--chat-template`: a different template gives valid-looking output and silently
+lower scores. For the 27B, add `--tensor-parallel-size 2` on 80 GB GPUs. Without a CUDA compiler (`nvcc`) on the
+machine, add `--gdn-prefill-backend triton`: the default kernel for Qwen3.5's linear-attention layers is compiled on
+the first request, and the server stops responding if it cannot be.
 
-### 2. Start the Model Server
+To serve a checkpoint you trained yourself, run `sft/prepare_checkpoint.sh` on it first (it adds the chat template
+and preprocessor configs), then `vllm serve <checkpoint dir>`.
+
+### 2. Run a benchmark
 
 ```bash
-# default predictor type is native
-bash scripts/start_server.sh ./checkpoints/MolmoWeb-4B-Native       # MolmoWeb-4B-Native
-# change to HF-compatible
-export PREDICTOR_TYPE="hf"
-bash scripts/start_server.sh ./checkpoints/MolmoWeb-8B              # MolmoWeb-8B, port 8001
-bash scripts/start_server.sh ./checkpoints/MolmoWeb-8B 8002         # custom port
+uv run python -m benchmarks.benchmarks run \
+    --benchmark webvoyager \
+    --agent_type molmoweb2 \
+    --endpoint_or_checkpoint http://127.0.0.1:8005 \
+    --env_type simple \
+    --results_dir ./results/wv_molmoweb2 \
+    --num_workers 8
 ```
 
-Or configure via environment variables:
+To try your own tasks, use `--benchmark custom --data_path benchmarks/jsons/custom_example.json`.
+
+### 3. Judge the results
 
 ```bash
-export CKPT="./checkpoints/MolmoWeb-4B-Native"   # local path to downloaded weights
-export PREDICTOR_TYPE="native"             # "native" or "hf"
-export NUM_PREDICTORS=1                    # number of GPU workers
-
-bash scripts/start_server.sh
+uv run python -m benchmarks.benchmarks judge \
+    --benchmark webvoyager \
+    --results_dir ./results/wv_molmoweb2 \
+    --judge_type webvoyager
 ```
 
-The server exposes a single endpoint:
-
-```
-POST http://127.0.0.1:8001/predict
-{
-  "prompt": "...",
-  "image_base64": "..."
-}
-```
-
-Wait for the server to print that the model is loaded, then test it.
-
-### 3. Test the Model
-
-Once the server is running, send it a screenshot of the [Ai2 careers page](https://allenai.org/careers) (included in `assets/test_screenshot.png`) and ask it to read the job titles:
-
-```bash
-uv run python scripts/test_server.py                        # default: localhost:8001
-uv run python scripts/test_server.py http://myhost:8002     # custom endpoint
-```
-
-The test script sends this prompt to the model:
-
-> Read the text on this page. What are the first four job titles listed under 'Open roles'?
-
-You can also do it manually in a few lines of Python:
-
-```python
-import base64, requests
-
-with open("assets/test_screenshot.png", "rb") as f:
-    image_b64 = base64.b64encode(f.read()).decode()
-
-resp = requests.post("http://127.0.0.1:8001/predict", json={
-    "prompt": "What are the first four job titles listed under 'Open roles'?",
-    "image_base64": image_b64,
-})
-print(resp.json())
-```
+Each task writes a directory under `--results_dir` with `trajectory.json`, screenshots and an HTML view. Judges read
+those files; they never rerun the agent.
 
 ---
 
-## Inference Client
+## Chrome Extension
 
-The `inference` package provides a high-level Python client that manages a browser session and runs the agent end-to-end. The client communicates with a running model server endpoint.
+[`extension/`](extension/README.md) runs MolmoWeb 2 in a Chrome side panel, on the tab you are looking at. You type
+a task, and it clicks, types and scrolls in your own browser while showing its reasoning and each action. For
+safety it only visits sites on an allowlist.
 
-### Single Query
+<p align="center">
+  <img src="extension/assets/screenshot.png" alt="The MolmoWeb Chrome extension" width="90%">
+</p>
 
-```python
-from inference import MolmoWeb
+With the model served by vLLM, start the extension's agent server and load `extension/` in `chrome://extensions`
+(Developer mode → **Load unpacked**):
 
-client = MolmoWeb(
-    endpoint="SET_UP_YOUR_ENDPOINT",
-    local=False,
-    cloud_provider="browser_use",  # Browser Use Cloud; default is Browserbase
-    headless=True,
-) 
-
-query = "Go to arxiv.org and find out the paper about Molmo and Pixmo."
-traj = client.run(query=query, max_steps=10)
-
-output_path = traj.save_html(query=query)
-print(f"Saved to {output_path}")
+```bash
+uv run python extension/server/agent_server.py --vllm http://localhost:8005
 ```
 
-### Follow-up Query
-
-```python
-followup_query = "Find the full author list of the paper."
-traj2 = client.continue_run(query=followup_query, max_steps=10)
-```
-
-### Batch Queries
-
-```python
-queries = [
-    "Go to allenai.org and find the latest research papers on top of the homepage",
-    "Search for 'OLMo' on Wikipedia",
-    "What is the weather in Seattle today?",
-]
-
-trajectories = client.run_batch(
-    queries=queries,
-    max_steps=10,
-    max_workers=3,
-) # Inspect the trajectory .html files default saved under inference/htmls
-```
-
-### Inference Backends
-
-Supported backends: `fastapi` (remote HTTP endpoint), `modal` (serverless), `native` (native molmo/olmo-compatible checkpoint), `hf` (HuggingFace Transformers-compatible checkpoint).
-
-> **vLLM support**: We leave vLLM integration to users. Please be cautious, as vLLM does not support the exact attention backend used in OLMo, which may lead to unexpected behavior or reduced accuracy.
-
-### Extract Accessibility Tree
-
-```
-from inference.client import MolmoWeb
-
-client = MolmoWeb()
-axtree_str = client.get_axtree("https://allenai.org/")
-print(axtree_str)
-client.close()
-```
+See [extension/README.md](extension/README.md) for installation and usage.
 
 ---
 
 ## Benchmarks
 
-The `benchmarks/` directory contains the unified evaluation framework. It supports six benchmarks out of the box: **WebVoyager**, **Online Mind2Web**, **Odysseys**, **DeepShop**, **WebTailBench**, and **Custom** (bring your own tasks).
+`benchmarks/` is the evaluation framework: **WebVoyager**, **Online-Mind2Web**, **DeepShop**, **WebTailBench**
+(v2), **Odysseys**, the safety benchmarks **WebTailBench-Refusals** and **SafeArena** (harmful vs. safe tasks on
+self-hosted sites), and **custom** tasks. Evaluation has two stages: **run** (the
+agent executes tasks in a browser and logs trajectories) and **judge** (an LLM judge scores each trajectory).
 
-The evaluation pipeline has two stages:
+Agents (`--agent_type`): `molmoweb2`, plus the baselines `fara15`, `qwen_vllm` / `qwen_vllm_axtree`,
+`qwen35_computer_use`, `glm_solver`, `opus5_solver`, `gemini_cua`, `gemini_axtree` and `gpt_axtree`.
 
-1. **Run** -- the agent executes tasks in a browser, producing trajectory logs.
-2. **Judge** -- an LLM judge scores each trajectory for success.
+Browser environments (`--env_type`): `simple` (local Chromium), `browser_use` and `browserbase` (hosted browsers;
+add `--proxies true` for a residential proxy), `static` (no browser, for WebTailBench-Refusals), and `safearena`
+(local Chromium on the self-hosted SafeArena sites).
 
-### Running Evaluations
-
-The entry point is `benchmarks/benchmarks.py`, a [Fire](https://github.com/google/python-fire) CLI with two commands: `run` and `judge`.
-
-```bash
-uv run python -m benchmarks.benchmarks run \
-    --benchmark custom \
-    --data_path ./demo_task.json \
-    --results_dir ./results \
-    --agent_type molmoweb \
-    --inference_mode fastapi \
-    --endpoint_or_checkpoint http://127.0.0.1:8001 \
-    --max_steps 30 \
-    --num_workers 1 \
-    --env_type simple
-```
-
-### Judging Results
-
-After trajectories are collected, run the judge. The `webvoyager` judge requires `OPENAI_API_KEY` to be set.
-
-```bash
-uv run python -m benchmarks.benchmarks judge \
-    --benchmark custom \
-    --data_path ./demo_task.json \
-    --results_dir ./results \
-    --judge_type webvoyager \
-    --num_workers 1
-```
-
-### Synthetic Data Generation
-
-The same evaluation framework can be used to generate synthetic training data by running other agents on tasks. Collect trajectories with any supported agent and use the resulting logs for training.
-
-### Agents
-
-| Agent | Description | Required Environment Variables |
-|-------|-------------|-------------------------------|
-| `molmoweb` | MolmoWeb multimodal agent (local model server) | None (uses `--endpoint_or_checkpoint`) |
-| `gemini_cua` | Gemini computer-use agent | `GOOGLE_API_KEY` |
-| `gemini_axtree` | Gemini with accessibility tree | `GOOGLE_API_KEY` |
-| `gpt_axtree` | GPT with accessibility tree | `OPENAI_API_KEY` |
-
-We welcome contributions of custom agents. To add your own, implement the agent interface in `agent/` and register the agent type in `benchmarks/evaluate.py`.
-
-### Evaluating Other Agents on Benchmarks
-
-You can evaluate any supported agent on any benchmark using the same code. For example, to evaluate `gemini_axtree` on Online Mind2Web with Browserbase:
-
-```bash
-uv run python -m benchmarks.benchmarks run \
-    --benchmark online_mind2web \
-    --results_dir ./results/om2w_gemini_axtree \
-    --agent_type gemini_axtree \
-    --max_steps 30 \
-    --num_workers 5 \
-    --env_type browserbase
-```
-
-Then judge the results:
-
-```bash
-uv run python -m benchmarks.benchmarks judge \
-    --benchmark online_mind2web \
-    --results_dir ./results/om2w_gemini_axtree \
-    --judge_type webjudge_online_mind2web \
-    --num_workers 5
-```
-
-### benchmarks.py Reference
-
-#### `run` command
-
-| Argument | Type | Default | Description |
-|----------|------|---------|-------------|
-| `results_dir` | `str` | *(required)* | Output directory for trajectory logs. |
-| `agent_type` | `str` | *(required)* | Agent to use: `molmoweb`, `gemini_cua`, `gemini_axtree`, or `gpt_axtree`. |
-| `benchmark` | `str` | `"custom"` | Benchmark name: `custom`, `deepshop`, `webvoyager`, `online_mind2web`, `odysseys`, or `webtailbench`. |
-| `data_path` | `str` | `None` | Override the default data file path for the chosen benchmark. |
-| `inference_mode` | `str` | `None` | How to connect to the model: `fastapi` (HTTP endpoint), `local` (in-process HF), `modal` (Modal serverless), or `native` (in-process OLMo). |
-| `endpoint_or_checkpoint` | `str` | `None` | Either an HTTP URL (for `fastapi`/`modal`) or a local path / HF model ID (for `local`/`native`). |
-| `device` | `str` | `None` | CUDA device for local inference, e.g. `cuda:0`. |
-| `api_key` | `str` | `None` | API key for API-based agents (Gemini, GPT). |
-| `num_workers` | `int` | `5` | Number of parallel evaluation workers. |
-| `max_steps` | `int` | `30` | Maximum agent steps per episode. |
-| `env_type` | `str` | `"simple"` | Browser environment: `browser_use` (requires `BROWSER_USE_API_KEY`), `browserbase`, or `simple` (local Chromium). |
-
-#### `judge` command
-
-| Argument | Type | Default | Description |
-|----------|------|---------|-------------|
-| `results_dir` | `str` | *(required)* | Directory containing trajectory logs to judge. |
-| `benchmark` | `str` | `"custom"` | Benchmark name (must match what was used during `run`). |
-| `data_path` | `str` | `None` | Override data file path. |
-| `judge_type` | `str` | `None` | Judge implementation. Defaults to the benchmark's default judge. Options: `webvoyager` (GPT-4o), `deepshop_judge`, `webjudge_online_mind2web`, `odysseys_rubric` (Gemini rubric judge). |
-| `num_workers` | `int` | `30` | Number of parallel judging workers. |
-
-See [benchmarks/README.md](benchmarks/README.md) for full documentation.
+The reported numbers use Browser Use, 100 steps, a 1280x720 viewport, temperature 0.7 and top_p 0.8 (the defaults).
+See [benchmarks/README.md](benchmarks/README.md) for every benchmark, agent, judge and CLI option.
 
 ---
 
 ## Training
 
-Training code lives in the `train/` directory. MolmoWeb training is a single-stage SFT on top of a Molmo2 pretrained checkpoint.
+MolmoWeb 2 is trained in three steps, starting from Qwen3.5:
 
-### Setup
+| Step | Code | What it does |
+|------|------|--------------|
+| SFT stage 1 | [`sft/`](sft/README.md) | 26,000 steps on web trajectories (88%), grounding (6%) and screenshot QA (6%) |
+| SFT stage 2 | [`sft/`](sft/README.md) | One epoch on harder, longer trajectories, grounding and refusal data |
+| RL | [`rl/`](rl/README.md) | Online GRPO on live websites through Browser Use, with an LLM judge as reward |
 
-Install dependencies inside the `train/` directory:
+Each folder has its own README with the data layout, configs and commands.
 
-```bash
-cd train
-uv sync
-```
-
-Set the following environment variables (used by training, eval, and data scripts):
-
-```bash
-export WEBOLMO_DATA_DIR=/path/to/datasets   # MolmoWeb training data
-```
-
-### Downloading Data
-
-MolmoWeb training data is hosted on HuggingFace under the [MolmoWeb Data collection](https://huggingface.co/collections/allenai/molmoweb-data). With `WEBOLMO_DATA_DIR` set, download all datasets with:
-
-```bash
-uv run python olmo/data/download_datasets.py
-```
-
-| Dataset | HuggingFace Repo | Description |
-|---|---|---|
-| SyntheticGround | `allenai/MolmoWeb-SyntheticGround` | Synthetic web grounding (click targets) |
-| SyntheticQA | `allenai/MolmoWeb-SyntheticQA` | Synthetic screenshot QA |
-| SyntheticTrajs | `allenai/MolmoWeb-SyntheticTrajs` | Gemini-generated agent trajectories |
-| HumanTrajs | `allenai/MolmoWeb-HumanTrajs` | Human-annotated trajectories |
-| SyntheticSkills | `allenai/MolmoWeb-SyntheticSkills` | Synthetic atomic skill demonstrations |
-| HumanSkills | `allenai/MolmoWeb-HumanSkills` | Human atomic skill demonstrations |
-| PixMoPoints | `allenai/pixmo-points` | Point annotations for visual grounding |
-| ScreenSpot | `rootsautomation/ScreenSpot` | UI grounding benchmark |
-| ScreenSpotV2 | `likaixin/ScreenSpot-v2-variants` | UI grounding benchmark v2 |
-
-### Visualizing Data
-
-To inspect dataset examples as an HTML file, run `dataset_visualize.py` from inside the `train/` directory:
-
-```bash
-uv run python dataset_visualize.py <task> <output_dir>
-```
-
-For example, to visualize 50 shuffled training examples from `molmoweb_synthetic_trajs`:
-
-```bash
-uv run python dataset_visualize.py molmoweb_synthetic_trajs ./viz --split train --num_examples 50 --shuffle
-```
-
-This saves `./viz/molmoweb_synthetic_trajs.html` with rendered examples (images, tokenized text, and ground-truth annotations).
-
-### Downloading Pretrained Checkpoints
-
-SFT training starts from a Molmo2 pretrained checkpoint. Download one of the pretrained base checkpoints from HuggingFace:
-
-```bash
-bash scripts/download_weights.sh allenai/MolmoWeb-Pretrained-8B   # 8B base
-bash scripts/download_weights.sh allenai/MolmoWeb-Pretrained-4B   # 4B base
-```
-
-This saves the checkpoint to `./checkpoints/MolmoWeb-Pretrained-8B` (or `-4B`). Set `CHECKPOINT_PATH` in `train/run_train.sh` to this path before launching training.
-
-| Model | HuggingFace Repo |
-|---|---|
-| MolmoWeb-Pretrained-8B | [allenai/MolmoWeb-Pretrained-8B](https://huggingface.co/allenai/MolmoWeb-Pretrained-8B) |
-| MolmoWeb-Pretrained-4B | [allenai/MolmoWeb-Pretrained-4B](https://huggingface.co/allenai/MolmoWeb-Pretrained-4B) |
-
-### SFT Training
-
-Configure the variables at the top of `train/run_train.sh`, then run:
-
-```bash
-cd train
-bash run_train.sh
-```
-
-| Variable | Default | Description |
-|---|---|---|
-| `CHECKPOINT_PATH` | MolmoWeb-Pretrained-4B | Path to pretrained starting checkpoint |
-| `MIXTURE` | `molmoweb` | Data mixture (`molmoweb` or `debug`) |
-| `NUM_GPUS` | `8` | GPUs per node |
-| `GLOBAL_BATCH_SIZE` | `64` | Total batch size across all GPUs |
-| `DEVICE_BATCH_SIZE` | `2` | Per-GPU batch size |
-| `SEQ_LEN` | `10240` | Sequence length |
-| `DURATION` | `500` | Number of training steps |
-| `SAVE_INTERVAL` | `100` | Checkpoint save frequency (steps) |
-
-To launch a debug run directly:
-
-```bash
-uv run torchrun -m --nproc-per-node 1 \
-  launch_scripts.train debug debug \
-  --save_folder=dbg \
-  --device_batch_size 1 \
-  --duration 10 \
-  --global_batch_size 2
-```
 ---
 
-## Grounding Evaluation
+## Repository Layout
 
-MolmoWeb can be evaluated on grounding benchmarks to measure how accurately the model predicts click coordinates for UI elements.
-
-| Benchmark | Task name |
-|---|---|
-| [ScreenSpot](https://huggingface.co/datasets/rootsautomation/ScreenSpot) | `screenspot` |
-| [ScreenSpot-v2](https://huggingface.co/datasets/likaixin/ScreenSpot-v2) | `screenspot_v2` |
-
-Configure the variables at the top of `train/run_ground_eval.sh`, then run:
-
-```bash
-cd train
-bash run_ground_eval.sh
-```
-
-| Variable | Default | Description |
-|---|---|---|
-| `CHECKPOINT_PATH` | MolmoWeb-4B-Native | Path to the NATIVE model checkpoint to evaluate |
-| `MIXTURE` | `screenspot:test,screenspot_v2:test` | Comma-separated `task:split` pairs |
-| `NUM_GPUS` | `1` | Number of GPUs |
-| `DEVICE_BATCH_SIZE` | `2` | Per-GPU batch size |
-| `SAVE_FOLDER` | results | Output directory for results |
+| Path | What it is |
+|------|------------|
+| `agent/` | Web agents: `molmoweb2_vllm.py` (MolmoWeb 2) and the baselines. `actions.py` is the shared action space. |
+| `benchmarks/` | Evaluation CLI, task files, agent dispatch and judges. |
+| `utils/` | Browser environments, the episode loop and trajectory visualization. |
+| `sft/` | MolmoWeb 2 SFT (LlamaFactory). |
+| `rl/` | MolmoWeb 2 online RL (slime). |
+| `extension/` | Chrome extension that runs MolmoWeb 2 in your own browser, and its agent server. |
+| `tests/` | Tests for the Browser Use environment (sessions are created, always stopped, and proxies are set correctly) and for SafeArena (task loading, the judges' prompts, scoring, site hosting, and an episode against a fake local site). No GPU, network or API keys needed (`uv run python -m pytest -q tests`). |
 
 ---
 
 ## Citation
 
 ```bibtex
-@misc{gupta2026molmowebopenvisualweb,
-      title={MolmoWeb: Open Visual Web Agent and Open Data for the Open Web}, 
-      author={Tanmay Gupta and Piper Wolters and Zixian Ma and Peter Sushko and Rock Yuren Pang and Diego Llanes and Yue Yang and Taira Anderson and Boyuan Zheng and Zhongzheng Ren and Harsh Trivedi and Taylor Blanton and Caleb Ouellette and Winson Han and Ali Farhadi and Ranjay Krishna},
-      year={2026},
-      eprint={2604.08516},
-      archivePrefix={arXiv},
-      primaryClass={cs.CV},
-      url={https://arxiv.org/abs/2604.08516}, 
+@article{molmoweb2,
+    title   = {{MolmoWeb2}: Advancing Fully Open Visual Web Agents},
+    author  = {Peter Sushko and Guang Yang and Mingqian Zheng and Shakti Senthil and Zixian Ma and Harsh Trivedi and Taylor Blanton and Taira Anderson and Ranjay Krishna and Noah A. Smith and Ashish Sabharwal and Pradeep Dasigi},
+    year    = {2026},
+    url     = {https://allenai.org/papers/molmoweb2},
 }
 ```
 

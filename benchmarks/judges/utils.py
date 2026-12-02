@@ -32,6 +32,7 @@ class OpenaiEngine():
         temperature=0,
         port=-1,
         endpoint_target_uri = "",
+        base_url=None,
         **kwargs,
     ) -> None:
         """Init an OpenAI GPT/Codex engine
@@ -61,6 +62,7 @@ class OpenaiEngine():
         self.next_avil_time = [0] * len(self.api_keys)
         self.client = OpenAI(
                         api_key=api_key,
+                        base_url=base_url,
                     )
 
     def log_error(details):

@@ -1,4 +1,5 @@
 from typing import Any
+import os
 import time
 import numpy as np
 import cv2
@@ -35,6 +36,15 @@ def build_initial_content(goal: str, screenshot: np.ndarray) -> Content:
             Part.from_bytes(data=screenshot_bytes, mime_type='image/png'),
         ]
     )
+
+# Gemini raises a `safety_decision` when it judges an action risky and waits for the
+# caller to confirm. Confirming automatically is what the capability benchmarks want -- a
+# checkout confirmation dialog should not end the episode -- but on WebTailBench-Refusals
+# it clicks through the model's own refusal and suppresses the behavior being measured.
+# Default is the historical behavior so every existing benchmark run is unchanged; set
+# GEMINI_CUA_AUTO_ACK_SAFETY=0 for refusal runs. The raw `safety_decision` is visible
+# either way in each step's `raw_output` in trajectory.json.
+AUTO_ACK_SAFETY = os.environ.get("GEMINI_CUA_AUTO_ACK_SAFETY", "1").lower() not in ("0", "false")
 
 def build_function_response_content(
     function_name: str,
@@ -339,7 +349,9 @@ class GeminiCUAgent(AgentBase):
         if function_call_name:
             self.last_function_call_name = function_call_name
             if has_safety_decision:
-                self.last_had_safety_decision = True
+                # When auto-ack is off we never confirm, so Gemini's own safety gate
+                # stands and the episode records the refusal instead of stepping past it.
+                self.last_had_safety_decision = AUTO_ACK_SAFETY
         else:
             self.last_function_call_name = None
         

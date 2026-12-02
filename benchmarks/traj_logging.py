@@ -31,6 +31,55 @@ def _strip_non_serializable(obj: Any) -> Any:
     return obj
 
 
+# Long model output has to wrap instead of forcing the card to scroll sideways.
+WRAP_STYLE = "white-space: pre-wrap; overflow-wrap: anywhere;"
+
+CLICK_ACTION_NAMES = {"click", "dblclick", "mouse_click", "mouse_dblclick"}
+
+
+def click_point(action_output: dict[str, Any]) -> tuple[float, float] | None:
+    """Pixel (x, y) the agent clicked, or None if this step is not a click.
+
+    Coordinate agents store the click as x/y viewport pixels; bid-based agents
+    store the element bbox as [x, y, width, height], so use its centre.
+    """
+    if action_output.get("action_name") not in CLICK_ACTION_NAMES:
+        return None
+    action = action_output.get("action") or {}
+    if action.get("x") is not None and action.get("y") is not None:
+        return float(action["x"]), float(action["y"])
+    bbox = action.get("bbox")
+    if bbox and len(bbox) == 4:
+        x, y, w, h = bbox
+        return float(x) + float(w) / 2, float(y) + float(h) / 2
+    return None
+
+
+def click_marker(action_output: dict[str, Any], width: int, height: int) -> ft.FT | None:
+    """A small red ring with a green centre dot, positioned over the screenshot."""
+    point = click_point(action_output)
+    if point is None or width <= 0 or height <= 0:
+        return None
+    x_pct = 100.0 * point[0] / width
+    y_pct = 100.0 * point[1] / height
+    return ft.Div(
+        ft.Div(
+            style=(
+                "width: 5px; height: 5px; border-radius: 50%;"
+                " background: #00cc00;"
+            )
+        ),
+        style=(
+            f"position: absolute; left: {x_pct:.3f}%; top: {y_pct:.3f}%;"
+            " transform: translate(-50%, -50%);"
+            " width: 16px; height: 16px; box-sizing: border-box;"
+            " border: 2px solid #ff0000; border-radius: 50%;"
+            " display: flex; align-items: center; justify-content: center;"
+            " pointer-events: none;"
+        ),
+    )
+
+
 def stringify(v: Any) -> str:
     if v is None:
         return ""
@@ -39,23 +88,36 @@ def stringify(v: Any) -> str:
     return str(v)
 
 
+def readable(value: Any, depth: int = 0) -> str:
+    """A JSON value as indented text, with the real characters instead of the
+    \\uXXXX and \\n escapes the model emits. Scalars stay on the caller's line;
+    anything multi-line starts its own."""
+    pad = "  " * depth
+    if isinstance(value, dict):
+        lines = [f"{pad}{k}:{readable(v, depth + 1)}" for k, v in value.items()]
+    elif isinstance(value, list):
+        lines = [f"{pad}-{readable(v, depth + 1)}" for v in value]
+    elif isinstance(value, str) and "\n" in value:
+        lines = [pad + line for line in value.splitlines()]
+    else:
+        return f" {value}"
+    return "\n" + "\n".join(lines) if lines else f" {json.dumps(value)}"
+
+
 def log_episode(
     interactions: list[Interaction],
     metadata: dict[str, Any],
-    system_message: str,
     outdir: str,
     instruction: str,
     task_type: str,
     bb_session_id: str | None = None,
 ):
-    system_message = stringify(system_message)
     instruction = stringify(instruction)
     task_type = stringify(task_type)
 
     logger = LocalEpisodeLogger(outdir)
     trajectory = {}
 
-    logger.log_system_message(system_message)
     logger.log_json(metadata, "metadata.json")
 
     # Save Browserbase session ID if available
@@ -63,12 +125,15 @@ def log_episode(
         logger.write_to_file(bb_session_id, "BB_session_id.txt")
 
     user_message_strs: list[str] = []
+    screenshot_sizes: list[tuple[int, int]] = []
     for i, interaction in enumerate(interactions):
         screenshot = Image.fromarray(interaction.state["obs"]["screenshot"])
+        screenshot_sizes.append(screenshot.size)
 
         screenshot_name = logger.log_screenshot(screenshot, step=i + 1)
 
-        if "extra_element_properties" in interaction.state["obs"]:
+        # Empty for visual agents (extract_axtree=False); skip the folder entirely.
+        if interaction.state["obs"].get("extra_element_properties"):
             _ = logger.log_extra_element_properties(
                 interaction.state["obs"]["extra_element_properties"], step=i + 1
             )
@@ -98,7 +163,7 @@ def log_episode(
             }
             ao = interaction.action["action_output"].model_dump()
             ao["action_name"] = interaction.action["action_output"].action.name
-            if ao["action_name"] == "click":
+            if ao["action_name"] in ("click", "dblclick"):
                 bid = ao["action"]["bid"]
                 extra_props = interaction.state["obs"].get(
                     "extra_element_properties", {}
@@ -157,8 +222,18 @@ def log_episode(
             except Exception:
                 action_timestamp = "N/A"
 
-        action_output_pretty = json.dumps(
-            action.get("action_output", {}), ensure_ascii=False, indent=2
+        action_output_pretty = readable(action.get("action_output", {})).strip()
+
+        # Overlay the click marker on top of the (unmodified) saved screenshot.
+        width, height = screenshot_sizes[k - 1]
+        marker = click_marker(action.get("action_output", {}), width, height)
+        screenshot_img = ft.Div(
+            ft.Img(
+                src=f"images/{traj_step['screenshot']}",
+                style="display: block; width: 100%; height: auto;",
+            ),
+            *([marker] if marker is not None else []),
+            style="position: relative; width: fit-content; max-width: 100%;",
         )
 
         elements.extend(
@@ -167,7 +242,7 @@ def log_episode(
                     ft.Card(
                         ft.Div(
                             ft.Div(
-                                ft.Img(src=f"images/{traj_step['screenshot']}"),
+                                screenshot_img,
                                 cls="col-xs-6",
                             ),
                             ft.Br(),
@@ -178,7 +253,8 @@ def log_episode(
                                         action.get("action_output", {}).get(
                                             "thought"
                                         )
-                                    )
+                                    ),
+                                    style=WRAP_STYLE,
                                 ),
                                 ft.H6("Action"),
                                 ft.P(stringify(action.get("action_str"))),
@@ -196,18 +272,15 @@ def log_episode(
                         ),
                         footer=ft.Div(
                             ft.Details(
-                                ft.Summary("System Message"),
-                                ft.Pre(ft.Code(system_message)),
-                            ),
-                            ft.Details(
                                 ft.Summary("User Message"),
                                 ft.Pre(
-                                    ft.Code(stringify(user_message_strs[k - 1]))
+                                    ft.Code(stringify(user_message_strs[k - 1])),
+                                    style=WRAP_STYLE,
                                 ),
                             ),
                             ft.Details(
                                 ft.Summary("LLM Output (structured)"),
-                                ft.Pre(ft.Code(action_output_pretty)),
+                                ft.Pre(ft.Code(action_output_pretty), style=WRAP_STYLE),
                             ),
                             ft.Details(
                                 ft.Summary("LLM Raw Output"),

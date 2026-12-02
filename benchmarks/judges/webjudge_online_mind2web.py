@@ -88,7 +88,7 @@ The snapshot of the web page is shown in the image."""
     responses = await asyncio.to_thread(model.generate, messages)
     return responses[0]
 
-async def WebJudge_Online_Mind2Web_eval(task, last_actions, images_path, model, score_threshold):
+async def WebJudge_Online_Mind2Web_eval(task, last_actions, images_path, model, score_threshold, image_model=None):
     system_msg = """You are an expert in evaluating the performance of a web navigation agent. The agent is designed to help a human user navigate a website to complete a task. Given the user's task, the agent's action history, key points for task completion, some potentially important web pages in the agent's trajectory and their reasons, your goal is to determine whether the agent has completed the task and achieved all requirements.
 
 Your response must strictly follow the following evaluation criteria!
@@ -135,7 +135,7 @@ The potentially important snapshots of the webpage in the agent's trajectory and
         key_points = key_points.split("Key Points:")[-1]
         key_points = "\n".join(line.lstrip() for line in key_points.splitlines())
     
-    tasks = [judge_image(task, image_path, key_points, model) for image_path in images_path]
+    tasks = [judge_image(task, image_path, key_points, image_model or model) for image_path in images_path]
     image_responses = await asyncio.gather(*tasks)
 
     whole_content_img = []

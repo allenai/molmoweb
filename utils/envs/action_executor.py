@@ -5,16 +5,20 @@ All coordinate-based actions store pixel values. The executor just runs them.
 Each agent is responsible for converting its own coordinate system to pixels.
 """
 import time
+from pathlib import Path
 
 from agent.actions import (
     ALL_ACTIONS,
+    AskUserQuestion,
     BrowserNav,
     Click,
+    FindInPage,
     GeminiTypeTextAt,
     Goto,
     HoverAt,
     KeyboardPress,
     KeyboardType,
+    MemorizeFact,
     MouseClick,
     MouseDragAndDrop,
     MouseMove,
@@ -24,6 +28,8 @@ from agent.actions import (
     ScrollAt,
     SendMsgToUser,
 )
+
+FIND_OVERLAY_JS = (Path(__file__).parent / "find_overlay.js").read_text()
 
 
 def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
@@ -37,9 +43,11 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
 
         if isinstance(action, MouseClick):
             if action.click_type == "double":
-                page.mouse.dblclick(action.x, action.y)
+                page.mouse.dblclick(action.x, action.y, button=action.button)
+            elif action.click_type == "triple":
+                page.mouse.click(action.x, action.y, button=action.button, click_count=3)
             else:
-                page.mouse.click(action.x, action.y)
+                page.mouse.click(action.x, action.y, button=action.button)
             time.sleep(1)
             return True, ""
 
@@ -80,6 +88,10 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
             time.sleep(1)
             return True, ""
 
+        if isinstance(action, FindInPage):
+            page.evaluate(FIND_OVERLAY_JS)
+            return True, ""
+
         if isinstance(action, Goto):
             page.goto(action.url, wait_until="domcontentloaded", timeout=60000)
             return True, ""
@@ -99,7 +111,8 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
             time.sleep(5)
             return True, ""
 
-        if isinstance(action, (SendMsgToUser, ReportInfeasible)):
+        # Agent-side bookkeeping only -- nothing to do in the browser.
+        if isinstance(action, (SendMsgToUser, ReportInfeasible, MemorizeFact, AskUserQuestion)):
             return True, ""
 
         return False, f"Unknown action type: {type(action)}"
@@ -108,23 +121,49 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
         return False, str(e)
 
 
+CLICK_TIMEOUT_MS = 5000
+
+
 def _click_by_bid(page, action: Click) -> tuple[bool, str]:
-    try:
+    """Click the element carrying this bid.
+
+    no_wait_after is essential here. Without it Playwright performs the click and then
+    blocks waiting for any navigation it scheduled; on a real page that wait alone blew
+    the old 500ms budget, so a click whose call log ended in "click action done" was
+    reported back as a failure. Roughly half of all actions were reported failed while
+    having actually succeeded, and the agent was told its click didn't work. The env
+    already waits for load state after every action in BrowserEnv.step(), so there is
+    nothing to gain from waiting here.
+    """
+    def _do(force: bool):
         elem = page.locator(f'[bid="{action.bid}"]').first
-        elem.scroll_into_view_if_needed(timeout=500)
+        kwargs = dict(
+            button=action.button,
+            timeout=CLICK_TIMEOUT_MS,
+            force=force,
+            no_wait_after=True,
+        )
         if action.click_type == "double":
-            elem.dblclick(button=action.button, timeout=500)
+            elem.dblclick(**kwargs)
         else:
-            elem.click(button=action.button, timeout=500)
+            elem.click(**kwargs)
+
+    try:
+        page.locator(f'[bid="{action.bid}"]').first.scroll_into_view_if_needed(
+            timeout=CLICK_TIMEOUT_MS
+        )
+    except Exception:
+        pass  # off-screen or detached; the click below reports the real problem
+
+    try:
+        _do(force=False)
         time.sleep(1)
         return True, ""
     except Exception:
+        # Retry ignoring actionability checks: covers elements overlapped by a sticky
+        # header or a banner, which are still the intended click target.
         try:
-            elem = page.locator(f'[bid="{action.bid}"]').first
-            if action.click_type == "double":
-                elem.dblclick(button=action.button, force=True, timeout=500)
-            else:
-                elem.click(button=action.button, force=True, timeout=500)
+            _do(force=True)
             time.sleep(1)
             return True, ""
         except Exception as e2:

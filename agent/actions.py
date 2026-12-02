@@ -1,7 +1,7 @@
 import re
 from typing import Any, ClassVar, Literal, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 NOOP_WAIT_MS = 5000
@@ -42,19 +42,22 @@ class MouseClick(BaseModel):
     button: Literal["left", "right", "middle"] = Field(
         default="left", description="The mouse button to click with."
     )
-    click_type: Literal["single", "double"] = Field(
+    click_type: Literal["single", "double", "triple"] = Field(
         default="single", description="The type of click to perform."
     )
 
     @property
     def name(self) -> str:
-        return "mouse_click" if self.click_type == "single" else "mouse_dblclick"
+        return {
+            "single": "mouse_click", "double": "mouse_dblclick", "triple": "mouse_tplclick",
+        }[self.click_type]
 
     def __str__(self) -> str:
         return f"{self.name}(x={self.x!r}, y={self.y!r}, button={self.button!r})"
 
     def describe(self, **_) -> str:
-        return f"{self.button} click at (x={self.x}, y={self.y})"
+        kind = "" if self.click_type == "single" else f"{self.click_type} "
+        return f"{self.button} {kind}click at (x={self.x}, y={self.y})"
 
 
 class MouseMove(BaseModel):
@@ -84,8 +87,17 @@ class HoverAt(BaseModel):
 
 class Scroll(BaseModel):
     name: ClassVar[str] = "scroll"
-    delta_x: float = Field(description="Pixels to scroll horizontally. Positive=right, negative=left.")
-    delta_y: float = Field(description="Pixels to scroll vertically. Positive=down, negative=up.")
+    delta_x: int = Field(description="Pixels to scroll horizontally. Positive=right, negative=left.")
+    delta_y: int = Field(description="Pixels to scroll vertically. Positive=down, negative=up.")
+
+    @field_validator("delta_x", "delta_y", mode="before")
+    @classmethod
+    def _round_to_whole_pixels(cls, v: Any) -> Any:
+        """Agents scroll in normalized units, so the scaled pixel delta needs rounding."""
+        try:
+            return round(float(v))
+        except (TypeError, ValueError):
+            return v
 
     def __str__(self) -> str:
         return f"{self.name}(delta_x={self.delta_x!r}, delta_y={self.delta_y!r})"
@@ -215,6 +227,17 @@ class Noop(BaseModel):
         return f"noop({self.noop_reason})"
 
 
+class FindInPage(BaseModel):
+    """Open the injected find-in-page overlay (headless Chrome has no find bar)."""
+    name: ClassVar[str] = "find_in_page"
+
+    def __str__(self) -> str:
+        return f"{self.name}()"
+
+    def describe(self, **_) -> str:
+        return "open find-in-page"
+
+
 class SendMsgToUser(BaseModel):
     name: ClassVar[str] = "send_msg_to_user"
     msg: str = Field(description="The message to send to the user.")
@@ -224,6 +247,30 @@ class SendMsgToUser(BaseModel):
 
     def describe(self, **_) -> str:
         return f"send message to user: {self.msg!r}"
+
+
+class MemorizeFact(BaseModel):
+    """Record a fact in the agent's own memory. Does not touch the browser."""
+    name: ClassVar[str] = "memorize_fact"
+    fact: str = Field(description="The fact to remember for later steps.")
+
+    def __str__(self) -> str:
+        return f"{self.name}(fact={self.fact!r})"
+
+    def describe(self, **_) -> str:
+        return f"memorize fact: {self.fact!r}"
+
+
+class AskUserQuestion(BaseModel):
+    """Surface a clarifying question to the user. Does not touch the browser."""
+    name: ClassVar[str] = "ask_user_question"
+    question: str = Field(description="The question to ask the user.")
+
+    def __str__(self) -> str:
+        return f"{self.name}(question={self.question!r})"
+
+    def describe(self, **_) -> str:
+        return f"ask the user: {self.question!r}"
 
 
 class ReportInfeasible(BaseModel):
@@ -261,6 +308,7 @@ ALL_ACTIONS = Union[
     Click, MouseClick, MouseMove, HoverAt, MouseDragAndDrop,
     Scroll, ScrollAt, KeyboardType, KeyboardPress, GeminiTypeTextAt,
     SelectAll, Goto, Noop, BrowserNav, SendMsgToUser, ReportInfeasible,
+    MemorizeFact, AskUserQuestion, FindInPage,
 ]
 
 AXTREE_ACTIONS = Union[
@@ -291,6 +339,46 @@ class ActionOutput(BaseModel):
 class AxtreeActionOutput(ActionOutput):
     """ActionOutput restricted to bid-based actions (for structured output parsing)."""
     action: AXTREE_ACTIONS = Field(description="The action to take.")  # type: ignore
+
+
+class SolverAction(BaseModel):
+    """Flat action for the screenshot solver (agent/opus5_solver_agent.py).
+
+    One model with an action_type enum rather than a union of per-action models:
+    Anthropic compiles response schemas into a decoding grammar and rejects large ones,
+    and a 15-variant union degenerated mid-generation.
+    """
+    action_type: Literal[
+        "click", "double_click", "right_click", "type", "key", "scroll",
+        "goto", "go_back", "new_tab", "tab_focus", "memorize_fact", "wait", "answer",
+    ] = Field(description="Which action to perform.")
+    x: float | None = Field(None, description="X pixel, for click / double_click / right_click.")
+    y: float | None = Field(None, description="Y pixel, for click / double_click / right_click.")
+    value: str | None = Field(
+        None,
+        description=(
+            "The single string this action needs: the text for `type`, the key or chord "
+            "for `key` (e.g. 'Enter', 'ControlOrMeta+a'), a homepage URL for `goto` "
+            "(e.g. 'https://www.amazon.com' -- never a path or query string), the fact for "
+            "`memorize_fact` (rare -- only a value you must still be holding many steps "
+            "from now), or your final answer for `answer` (plain prose, one or two "
+            "sentences, 50 words at most, no markdown or lists)."
+        ),
+    )
+    amount: int | None = Field(
+        None,
+        description=(
+            "How far to scroll, for `scroll`, as a percent of viewport height: 100 = one "
+            "full viewport. Positive scrolls down. Defaults to 100."
+        ),
+    )
+    index: int | None = Field(None, description="Page index to switch to, for `tab_focus`.")
+
+
+class SolverActionOutput(BaseModel):
+    """ActionOutput shape for the screenshot solver (for structured output parsing)."""
+    thought: str = Field(description="Why you are taking this action.")
+    action: SolverAction
 
 
 # Axtree helpers for Click.describe()

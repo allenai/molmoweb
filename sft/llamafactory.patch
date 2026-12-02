@@ -1,0 +1,92 @@
+diff --git a/src/llamafactory/train/fa2_saux_fix.py b/src/llamafactory/train/fa2_saux_fix.py
+new file mode 100644
+index 00000000..d7e8bc97
+--- /dev/null
++++ b/src/llamafactory/train/fa2_saux_fix.py
+@@ -0,0 +1,22 @@
++"""transformers 5.6.0 bug: integrations/flash_attention.py calls `s_aux.to(query.dtype)` although
++s_aux defaults to None, so every flash_attention_2 call without an attention sink crashes (Qwen3.5's vision tower does
++this on every forward). Re-register flash_attention_2 with a wrapper that hands it an object whose .to() returns None,
++which is what _flash_attention_forward expects when there is no sink. Nothing else about the call changes."""
++from transformers.integrations import flash_attention as _fa
++from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
++
++
++class _NoSink:
++    def to(self, *args, **kwargs):
++        return None
++
++
++_orig = _fa.flash_attention_forward
++
++
++def flash_attention_forward_fixed(*args, s_aux=None, **kwargs):
++    return _orig(*args, s_aux=_NoSink() if s_aux is None else s_aux, **kwargs)
++
++
++def install():
++    ALL_ATTENTION_FUNCTIONS["flash_attention_2"] = flash_attention_forward_fixed
+diff --git a/src/llamafactory/train/logits_on_labels.py b/src/llamafactory/train/logits_on_labels.py
+new file mode 100644
+index 00000000..d91f287e
+--- /dev/null
++++ b/src/llamafactory/train/logits_on_labels.py
+@@ -0,0 +1,37 @@
++"""LOGITS_ON_LABELS=1: in training, compute logits only at positions whose next token is supervised.
++
++With mask_history only the last assistant turn carries labels (~90 of ~4,000 tokens per row), yet the model projects every
++position onto the 248k-token vocabulary and upcasts those logits to fp32 for the loss: several GB per sequence and
++~4-5 TFLOP of LM-head work for terms that are all ignored. Qwen3_5ForConditionalGeneration has accepts_loss_kwargs=False,
++so its loss is the mean cross-entropy over the micro-batch's supervised tokens (ForCausalLMLoss with num_items_in_batch=None).
++This wrapper keeps exactly that: same shifted targets, same tokens, same mean; it only skips the ignored positions by
++passing those indices as logits_to_keep. Without labels, or outside training, the original forward runs unchanged."""
++import torch
++import torch.nn.functional as F
++
++IGNORE_INDEX = -100
++
++
++def install():
++    from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5ForConditionalGeneration as cls
++
++    if getattr(cls.forward, "_logits_on_labels", False):
++        return
++    orig = cls.forward
++
++    def forward(self, *args, labels=None, logits_to_keep=0, **kwargs):
++        if labels is None or not self.training:
++            return orig(self, *args, labels=labels, logits_to_keep=logits_to_keep, **kwargs)
++        shift = F.pad(labels, (0, 1), value=IGNORE_INDEX)[..., 1:]            # target of position t is labels[t + 1]
++        idx = (shift != IGNORE_INDEX).any(dim=0).nonzero().squeeze(-1)       # positions supervised in any row
++        if idx.numel() == 0:                                                 # no supervised token: original gives NaN too
++            idx = torch.zeros(1, dtype=torch.long, device=labels.device)
++        out = orig(self, *args, labels=None, logits_to_keep=idx, **kwargs)
++        logits = out.logits.float()
++        target = shift[:, idx].to(logits.device)
++        out.loss = F.cross_entropy(logits.reshape(-1, logits.shape[-1]), target.reshape(-1),
++                                   ignore_index=IGNORE_INDEX, reduction="mean")
++        return out
++
++    forward._logits_on_labels = True
++    cls.forward = forward
+diff --git a/src/llamafactory/train/sft/workflow.py b/src/llamafactory/train/sft/workflow.py
+index b50f53ff..4fd545d7 100644
+--- a/src/llamafactory/train/sft/workflow.py
++++ b/src/llamafactory/train/sft/workflow.py
+@@ -102,6 +102,16 @@ def run_sft(
+         gen_kwargs["eos_token_id"] = [tokenizer.eos_token_id] + tokenizer.additional_special_tokens_ids
+     gen_kwargs["pad_token_id"] = tokenizer.pad_token_id
+ 
++    if model_args.flash_attn == "fa2":  # transformers 5.6.0 crashes in flash_attention_2 without an attention sink
++        from ..fa2_saux_fix import install as install_fa2_fix
++
++        install_fa2_fix()
++
++    if __import__("os").environ.get("LOGITS_ON_LABELS") == "1":  # logits only where the next token is supervised
++        from ..logits_on_labels import install as install_logits_on_labels
++
++        install_logits_on_labels()
++
+     # Initialize our Trainer
+     trainer = CustomSeq2SeqTrainer(
+         model=model,

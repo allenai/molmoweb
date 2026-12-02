@@ -57,11 +57,14 @@ class Episode:
         from utils.envs.browser_env import BrowserEnv
 
         if isinstance(self.env, BrowserEnv):
-            return self.env.step(action=action_obj), None, None, None, None
+            obs = self.env.step(action=action_obj)
+            # Envs that score themselves (SafeArenaEnv) end the episode through these; the
+            # other browser envs do not set them, so they stay None as before.
+            return obs, getattr(self.env, "reward", None), getattr(self.env, "terminated", None), None, None
 
         return self.env.step(action_str)
 
-    def run_episode(self, max_steps: int = 30):
+    def run_episode(self, max_steps: int = 100):
         obs, info = self.env.reset()
         self.agent.reset()
         if self.goal is None:

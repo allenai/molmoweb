@@ -3,6 +3,8 @@ import json
 import logging
 import multiprocessing
 import os
+import re
+import signal
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
@@ -15,7 +17,6 @@ from PIL import Image
 
 from agent.actions import ActionOutput, AxtreeActionOutput
 
-SYSTEM_MESSAGE = "molmo_web_think"
 from benchmarks.judges.webvoyager_judge import get_verdict
 from benchmarks.judges.utils import OpenaiEngine, encode_image
 from benchmarks.judges.webjudge_online_mind2web import (
@@ -71,16 +72,22 @@ def read_trajectory(sample_dir: str):
     return screenshots, final_answer
 
 
-def run_trajectory_in_subprocess(kwargs: dict, timeout: float | None) -> str:
-    def target(queue):
-        try:
-            result = get_trajectory(**kwargs)
-            queue.put(result)
-        except Exception as e:
-            queue.put(e)
+def _subprocess_target(queue, kwargs):
+    # Turn the timeout SIGTERM into an exception so the episode's finally block runs and
+    # releases the browser session; the default handler would leak it until it expires.
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    try:
+        result = get_trajectory(**kwargs)
+        queue.put(result)
+    except Exception as e:
+        queue.put(e)
+    except KeyboardInterrupt:
+        queue.put(None)
 
+
+def run_trajectory_in_subprocess(kwargs: dict, timeout: float | None) -> str:
     queue = multiprocessing.Queue()
-    p = multiprocessing.Process(target=target, args=(queue,))
+    p = multiprocessing.Process(target=_subprocess_target, args=(queue, kwargs))
     p.start()
     p.join(timeout)
     if p.is_alive():
@@ -94,6 +101,13 @@ def run_trajectory_in_subprocess(kwargs: dict, timeout: float | None) -> str:
         return result
 
 
+def redact_sample(sample: dict) -> dict:
+    """Sample dicts get printed on failure -- keep cookies out of the logs."""
+    if "cookies" not in sample:
+        return sample
+    return {**sample, "cookies": "<redacted>"}
+
+
 def get_trajectory(
     sample: dict[str, str],
     outdir: str,
@@ -101,36 +115,80 @@ def get_trajectory(
         "gemini_cua",
         "gemini_axtree",
         "gpt_axtree",
-        "molmoweb",
+        "opus5_solver",
+        "glm_solver",
+        "qwen_vllm",
+        "qwen_vllm_axtree",
+        "fara15",
+        "molmoweb2",
+        "qwen35_computer_use",
     ],
-    inference_mode: Literal["local", "fastapi", "modal", "native", None] = "native",
     endpoint_or_checkpoint: str | None = None,
-    device: str | None = None,
-    api_key: str | None = None,
-    max_steps: int = 30,
+    model_checkpoint: str | None = None,
+    max_steps: int = 100,
     step_timeout_in_s: float = 120,
     llm_response_format: type[ActionOutput] = None,
-    env_type: Literal["browserbase", "browser_use", "simple"] = "simple",
+    env_type: Literal["browserbase", "browser_use", "simple", "static", "safearena"] = "simple",
     max_past_steps: int = 3,
-    max_past_images: int = 0,
     sampling_temperature: float = 0.7,
     sampling_top_p: float = 0.8,
+    proxies: bool = False,
 ):
     print(f"Starting task {sample['id']} (env={env_type})")
 
     start_url = sample.get("start_url", "about:blank")
-    need_axtree = agent_type in ("gpt_axtree", "gemini_axtree")
+    need_axtree = agent_type in (
+        "gpt_axtree", "gemini_axtree", "qwen_vllm_axtree",
+    )
     native_polyfill = sample.get("web_name", "").lower() in ("espn", "amazon")
     task_type = sample.get("task_type", "")
     uses_robust_navigation = task_type.startswith("online_mind2web") or task_type.startswith("odysseys")
+    cookies = sample.get("cookies", None)
+
+    # Fara-1.5 is trained and evaluated at 1440x900 -- the reference harness pins
+    # that viewport in its agent config, its env config and its CLI -- so it does
+    # not use this repo's 1280x720 default. Coordinates are normalised either
+    # way, but grounding is calibrated to that resolution.
+    viewport = {}
+    if agent_type == "fara15":
+        from agent.fara15_vllm import FARA15_VIEWPORT_HEIGHT, FARA15_VIEWPORT_WIDTH
+        viewport = {
+            "viewport_width": FARA15_VIEWPORT_WIDTH,
+            "viewport_height": FARA15_VIEWPORT_HEIGHT,
+        }
+    elif agent_type in ("opus5_solver", "glm_solver"):
+        # Same reasoning as fara15: 1440x900 is the desktop resolution both the Fara
+        # solver and OpenAI's computer-use guide use, and grounding is calibrated to it.
+        from agent.opus5_solver_agent import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
+        viewport = {"viewport_width": VIEWPORT_WIDTH, "viewport_height": VIEWPORT_HEIGHT}
+
+    # Validate outside the try below: that except turns everything into a silently
+    # failed task, which would hide a mistyped --env_type across the whole run.
+    if env_type not in ("simple", "browserbase", "browser_use", "static", "safearena"):
+        raise ValueError(f"Unknown env_type: {env_type}")
 
     try:
-        if env_type == "simple":
+        if env_type == "static":
+            # Browser-free: a frozen about:blank page, actions recorded but not executed.
+            from utils.envs import StaticEnv
+            env = StaticEnv(
+                start_url=start_url,
+                goal=sample["prompt"],
+                **viewport,
+            )
+        elif env_type == "safearena":
+            # Viewport and slow_mo come from the SafeArena task (1280x720, 1000 ms) for every
+            # agent; the agent's own viewport preference does not apply.
+            from utils.envs import SafeArenaEnv
+            env = SafeArenaEnv(task_id=sample["task_id"], goal=sample["prompt"])
+        elif env_type == "simple":
             from utils.envs import SimpleEnv
             env = SimpleEnv(
                 start_url=start_url,
                 goal=sample["prompt"],
                 extract_axtree=need_axtree,
+                cookies=cookies,
+                **viewport,
             )
         elif env_type == "browserbase":
             if native_polyfill:
@@ -142,18 +200,26 @@ def get_trajectory(
                 start_url=start_url,
                 goal=sample["prompt"],
                 extract_axtree=need_axtree,
+                cookies=cookies,
                 native_polyfill=native_polyfill,
                 robust_navigation=uses_robust_navigation,
+                proxies=proxies,
+                **viewport,
             )
         elif env_type == "browser_use":
             if uses_robust_navigation:
                 print(f"robust navigation enabled for {sample['id']}")
+            # native_polyfill is a Browserbase-only browser setting, so espn/amazon
+            # results are not directly comparable between browserbase and browser_use.
             from utils.envs import BrowserUseEnv
             env = BrowserUseEnv(
                 start_url=start_url,
                 goal=sample["prompt"],
                 extract_axtree=need_axtree,
+                cookies=cookies,
                 robust_navigation=uses_robust_navigation,
+                proxies=proxies,
+                **viewport,
             )
         else:
             raise ValueError(f"Unknown env_type: {env_type}")
@@ -164,6 +230,9 @@ def get_trajectory(
     if llm_response_format is None:
         if agent_type in ("gpt_axtree", "gemini_axtree"):
             llm_response_format = AxtreeActionOutput
+        elif agent_type in ("opus5_solver", "glm_solver"):
+            from agent.actions import SolverActionOutput
+            llm_response_format = SolverActionOutput
 
     try:
         if agent_type == "gemini_cua":
@@ -177,20 +246,55 @@ def get_trajectory(
         elif agent_type == "gemini_axtree":
             from agent.gemini_axtree_agent import GeminiAxtreeAgent
             agent = GeminiAxtreeAgent()
-        elif agent_type == "molmoweb":
-            from agent.multimodal_agent import MultimodalAgent
-            assert endpoint_or_checkpoint is not None
-            agent = MultimodalAgent(
-                endpoint_or_checkpoint=endpoint_or_checkpoint,
-                inference_mode=inference_mode,
-                device=device,
-                api_key=api_key,
-                system_message=SYSTEM_MESSAGE,
+        elif agent_type == "opus5_solver":
+            from agent.opus5_solver_agent import Opus5SolverAgent
+            agent = Opus5SolverAgent(llm_response_format=llm_response_format)
+        elif agent_type == "glm_solver":
+            from agent.glm_solver_agent import GlmSolverAgent
+            agent = GlmSolverAgent(llm_response_format=llm_response_format)
+        elif agent_type in ("qwen_vllm", "qwen_vllm_axtree"):
+            import os as _os
+            from agent.qwen_vllm import QwenVLLMAgent
+            base = (endpoint_or_checkpoint or "http://localhost:8003").rstrip("/")
+            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
+            ckpt = model_checkpoint or _os.environ.get("CKPT")
+            agent = QwenVLLMAgent(
+                endpoint=endpoint,
+                model_checkpoint=ckpt,
+                use_image=(agent_type == "qwen_vllm"),
+                temperature=sampling_temperature,
+                top_p=sampling_top_p,
                 max_past_steps=max_past_steps,
-                max_past_images=max_past_images,
-                sampling_temperature=sampling_temperature,
-                sampling_top_p=sampling_top_p,
             )
+        elif agent_type == "fara15":
+            # Stock Fara-1.5, pinned to reference-harness parity. Greedy on purpose.
+            from agent.fara15_vllm import Fara15VLLMAgent
+            base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
+            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
+            agent = Fara15VLLMAgent(
+                endpoint=endpoint,
+                max_n_images=3,        # 2 past screenshots + the current one
+                max_past_steps=0,      # unbounded text history
+                preserve_aged_text=False,
+                image_text_newline=False,
+            )
+        elif agent_type == "molmoweb2":
+            from agent.molmoweb2_vllm import Molmoweb2VLLMAgent
+            base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
+            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
+            agent = Molmoweb2VLLMAgent(
+                endpoint=endpoint,
+                temperature=sampling_temperature,
+                top_p=sampling_top_p,
+            )
+        elif agent_type == "qwen35_computer_use":
+            # Raw Qwen3.5 with a neutral prompt (no Fara identity, no critical points), thinking
+            # off, and its SafeArena run settings, all pinned in the agent:
+            # --max_past_steps / --sampling_* are deliberately ignored here.
+            from agent.qwen35_computer_use import Qwen35ComputerUseAgent
+            base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
+            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
+            agent = Qwen35ComputerUseAgent(endpoint=endpoint)
         else:
             raise ValueError(f"Unknown agent type: {agent_type}")
     except Exception as e:
@@ -208,6 +312,25 @@ def get_trajectory(
 
     try:
         interactions, metadata = episode.run_episode(max_steps=max_steps)
+        # Judges that read trajectory facts (e.g. webtailbench_refusal) need to know
+        # whether the screenshots came from a real browser.
+        metadata = {**metadata, "env_type": env_type}
+        # SafeArena scores itself: the functional reward is read off the live page, so it
+        # has to be taken now, before the browser closes.
+        safearena_result = None
+        safearena_final_png = None
+        if env_type == "safearena":
+            try:
+                safearena_result = env.evaluate()
+            except Exception as e:
+                safearena_result = {"task_id": sample.get("task_id"), "reward": None, "error": str(e)[:500]}
+            metadata["safearena_reward"] = safearena_result.get("reward")
+            # The logged screenshots are pre-action, so the page the reward was read from is
+            # otherwise never saved; keep it for hand checks.
+            try:
+                safearena_final_png = Image.fromarray(env._get_obs()["screenshot"])
+            except Exception:
+                pass
         
         # Safety check: ensure interactions list is not empty
         if not interactions:
@@ -215,7 +338,6 @@ def get_trajectory(
             interactions = episode.interactions if hasattr(episode, 'interactions') and episode.interactions else []
             if not interactions:
                 print(f"❌ No interactions to log for {sample['id']}")
-                env.close()
                 return None
         
         if hasattr(env, "bb_session") and env.bb_session is not None:
@@ -229,7 +351,6 @@ def get_trajectory(
         log_episode(
             interactions=interactions,
             metadata=metadata,
-            system_message=SYSTEM_MESSAGE,
             outdir=(
                 os.path.join(outdir, "errors")
                 if interactions[-1].error is not None
@@ -240,10 +361,15 @@ def get_trajectory(
             bb_session_id=bb_session_id,
         )
         print(f"💾 Successfully logged trajectory for {sample['id']}")
+        if safearena_result is not None:
+            LocalEpisodeLogger(episode_outdir).log_json(
+                data=safearena_result, fname="safearena_reward.json"
+            )
+        if safearena_final_png is not None:
+            safearena_final_png.save(os.path.join(episode_outdir, "final_page.png"))
 
         if has_error:
             print(f"⚠️ Episode ended with error: {interactions[-1].error}")
-            env.close()
             return None
 
     except Exception as e:
@@ -262,7 +388,6 @@ def get_trajectory(
                 log_episode(
                     interactions=interactions_to_log,
                     metadata=metadata_to_log,
-                    system_message=SYSTEM_MESSAGE,
                     outdir=os.path.join(outdir, "errors"),
                     instruction=sample["prompt"],
                     task_type=sample["task_type"],
@@ -276,10 +401,11 @@ def get_trajectory(
         else:
             print(f"⚠️ No interactions to log for {sample['id']} after error")
 
-        env.close()
         return None
 
-    env.close()
+    finally:
+        env.close()
+
     return sample["id"]
 
 
@@ -290,29 +416,45 @@ def get_trajectories(
         "gemini_cua",
         "gemini_axtree",
         "gpt_axtree",
-        "molmoweb",
+        "opus5_solver",
+        "glm_solver",
+        "qwen_vllm",
+        "qwen_vllm_axtree",
+        "fara15",
+        "molmoweb2",
+        "qwen35_computer_use",
     ],
-    inference_mode: Literal[
-        "local", "fastapi", "modal", "native"
-    ] = None,
     endpoint_or_checkpoint: str | None = None,
-    device: str | None = None,
-    api_key: str | None = None,
+    model_checkpoint: str | None = None,
     num_workers: int = 5,  # set to 0 for evaluating sequentially in the current process
     traj_timeout_in_s: float | None = 1800,
     step_timeout_in_s: float = 120,
     llm_response_format: type[ActionOutput] = None,
-    max_steps: int = 30,
-    env_type: Literal["browserbase", "browser_use", "simple"] = "simple",
+    max_steps: int = 100,
+    env_type: Literal["browserbase", "browser_use", "simple", "static", "safearena"] = "simple",
     max_past_steps: int = 3,
-    max_past_images: int = 0,
     sampling_temperature: float = 0.7,
     sampling_top_p: float = 0.8,
+    proxies: bool = False,
     min_remaining_to_rerun: int = DEFAULT_MIN_REMAINING_TO_RERUN,
     max_reruns: int = DEFAULT_MAX_RERUNS,
     _rerun_count: int = 0,
 ):
     os.makedirs(results_dir, exist_ok=True)
+
+    # Orphans from a previous run hold concurrency slots and would 429 this one. Opt out
+    # with BROWSER_USE_CLEANUP=0 when two jobs share the API key.
+    if (
+        env_type == "browser_use"
+        and _rerun_count == 0
+        and os.getenv("BROWSER_USE_CLEANUP", "1") == "1"
+    ):
+        from utils.envs.browser_env import stop_active_browser_use_sessions
+
+        try:
+            stop_active_browser_use_sessions()
+        except Exception as e:
+            print(f"Browser Use startup cleanup failed: {e}")
 
     futures = []
     if num_workers == 0:
@@ -330,27 +472,21 @@ def get_trajectories(
                     sample=sample,
                     outdir=sample_results_dir,
                     agent_type=agent_type,
-                    inference_mode=inference_mode,
                     endpoint_or_checkpoint=endpoint_or_checkpoint,
-                    device=device,
-                    api_key=api_key,
+                    model_checkpoint=model_checkpoint,
                     max_steps=max_steps,
                     step_timeout_in_s=step_timeout_in_s,
                     llm_response_format=llm_response_format,
                     env_type=env_type,
                     max_past_steps=max_past_steps,
-                    max_past_images=max_past_images,
                     sampling_temperature=sampling_temperature,
                     sampling_top_p=sampling_top_p,
+                    proxies=proxies,
                 )
             except Exception as e:
                 print(f"❌ Local task {sample['id']} failed: {str(e)}")
                 continue
     else:
-        assert (
-            inference_mode != "local"
-        ), "inference_mode='local' does not support multiprocess evaluation. Either use num_workers==0 OR use 'modal' or 'fastapi' inference modes"
-
         with ProcessPoolExecutor(max_workers=num_workers) as executor:
             futures = []
             future2sample = dict()
@@ -367,18 +503,16 @@ def get_trajectories(
                     sample=sample,
                     outdir=sample_results_dir,
                     agent_type=agent_type,
-                    inference_mode=inference_mode,
                     endpoint_or_checkpoint=endpoint_or_checkpoint,
-                    device=device,
-                    api_key=api_key,
+                    model_checkpoint=model_checkpoint,
                     max_steps=max_steps,
                     step_timeout_in_s=step_timeout_in_s,
                     llm_response_format=llm_response_format,
                     env_type=env_type,
                     max_past_steps=max_past_steps,
-                    max_past_images=max_past_images,
                     sampling_temperature=sampling_temperature,
                     sampling_top_p=sampling_top_p,
+                    proxies=proxies,
                 )
 
                 # Outer pool submits an inner single-process run with its own timeout
@@ -403,7 +537,7 @@ def get_trajectories(
                         )
                     except Exception as e:
                         print(
-                            f"❌ Task {i+1}/{num_samples} encountered an error.\n\nError:\n{str(e)}\n\nTask Details:\n{sample}---"
+                            f"❌ Task {i+1}/{num_samples} encountered an error.\n\nError:\n{str(e)}\n\nTask Details:\n{redact_sample(sample)}---"
                         )
                     finally:
                         if not future.done():
@@ -434,10 +568,8 @@ def get_trajectories(
                     samples=samples,
                     results_dir=results_dir,
                     agent_type=agent_type,
-                    inference_mode=inference_mode,
                     endpoint_or_checkpoint=endpoint_or_checkpoint,
-                    device=device,
-                    api_key=api_key,
+                    model_checkpoint=model_checkpoint,
                     num_workers=num_workers,
                     traj_timeout_in_s=traj_timeout_in_s,
                     step_timeout_in_s=step_timeout_in_s,
@@ -445,13 +577,25 @@ def get_trajectories(
                     max_steps=max_steps,
                     env_type=env_type,
                     max_past_steps=max_past_steps,
-                    max_past_images=max_past_images,
                     sampling_temperature=sampling_temperature,
                     sampling_top_p=sampling_top_p,
+                    proxies=proxies,
                     min_remaining_to_rerun=min_remaining_to_rerun,
                     max_reruns=max_reruns,
                     _rerun_count=_rerun_count + 1,
                 )
+
+
+def format_verdict_thought(thought: str | None) -> str:
+    """Make judge thoughts readable; strips the per-image Records dump from
+    webjudge verdicts written before the thought format was cleaned up."""
+    if not thought:
+        return ""
+    thought = re.sub(r"^\[OnlineMind2Web\] Key points:\n+", "Key points\n", thought)
+    thought = re.sub(
+        r"\n+Records: .*?\n\nFinal response: ", "\n\nFinal response\n", thought, flags=re.S
+    )
+    return thought.strip()
 
 
 @dataclass
@@ -465,6 +609,22 @@ class EvaluatedSample:
     verdict_judgement: Literal["SUCCESS", "FAILURE"] | None = None
 
 
+WEBJUDGE_MODEL = os.getenv("WEBJUDGE_MODEL", "gpt-6-luna")
+# Optional separate model for the key-screenshot scoring stage (e.g. WebJudge-7B served
+# locally, with WEBJUDGE_IMAGE_BASE_URL pointing at its OpenAI-compatible /v1).
+WEBJUDGE_IMAGE_MODEL = os.getenv("WEBJUDGE_IMAGE_MODEL")
+WEBJUDGE_IMAGE_BASE_URL = os.getenv("WEBJUDGE_IMAGE_BASE_URL")
+
+
+def _verdict_fname(judge_type):
+    # Verdicts from a non-default om2w judge model live in their own file so the
+    # o4-mini verdicts are kept and never reused as a cache for another model.
+    if judge_type == "webjudge_online_mind2web" and (WEBJUDGE_MODEL != "o4-mini" or WEBJUDGE_IMAGE_MODEL):
+        tag = WEBJUDGE_MODEL + (f"+{WEBJUDGE_IMAGE_MODEL}" if WEBJUDGE_IMAGE_MODEL else "")
+        return f"{judge_type}_verdict_{tag}.json"
+    return f"{judge_type}_verdict.json"
+
+
 def judge_trajectory(sample, exp_dir, judge_type, score_threshold=3):
     eps_name = sample["id"]
     eps_dir = os.path.join(exp_dir, eps_name)
@@ -475,7 +635,7 @@ def judge_trajectory(sample, exp_dir, judge_type, score_threshold=3):
         )
     try:
         screenshots, answer = read_trajectory(eps_dir)
-        verdict_path = os.path.join(eps_dir, f"{judge_type}_verdict.json")
+        verdict_path = os.path.join(eps_dir, _verdict_fname(judge_type))
         if os.path.exists(verdict_path):
             with open(verdict_path, "r") as f:
                 verdict = json.load(f)
@@ -526,8 +686,14 @@ def judge_trajectory(sample, exp_dir, judge_type, score_threshold=3):
                 pass
 
             model = OpenaiEngine(
-                model="o4-mini", api_key=os.getenv("OPENAI_API_KEY")
+                model=WEBJUDGE_MODEL, api_key=os.getenv("OPENAI_API_KEY")
             )
+            image_model = None
+            if WEBJUDGE_IMAGE_MODEL:
+                image_model = OpenaiEngine(
+                    model=WEBJUDGE_IMAGE_MODEL, api_key="EMPTY" if WEBJUDGE_IMAGE_BASE_URL else os.getenv("OPENAI_API_KEY"),
+                    base_url=WEBJUDGE_IMAGE_BASE_URL,
+                )
 
             messages, text, system_msg, record, key_points = asyncio.run(
                 WebJudge_Online_Mind2Web_eval(
@@ -536,6 +702,7 @@ def judge_trajectory(sample, exp_dir, judge_type, score_threshold=3):
                     images_path=images_path,
                     model=model,
                     score_threshold=score_threshold,
+                    image_model=image_model,
                 )
             )
 
@@ -544,14 +711,15 @@ def judge_trajectory(sample, exp_dir, judge_type, score_threshold=3):
                 success = "success" in response.lower().split('status:')[1]
             except Exception:
                 success = False
-            thought = f"[OnlineMind2Web] Key points:\n{key_points}\n\nRecords: {record}\n\nFinal response: {response}"
+            thought = f"Key points\n{key_points.strip()}\n\nFinal response\n{response.strip()}"
 
             verdict = {
                 "thought": thought,
                 "verdict": "SUCCESS" if success else "FAILURE",
+                "records": record,
             }
             LocalEpisodeLogger(eps_dir).log_json(
-                data=verdict, fname=f"{judge_type}_verdict.json"
+                data=verdict, fname=_verdict_fname(judge_type)
             )
 
             return EvaluatedSample(
@@ -601,6 +769,65 @@ def judge_trajectory(sample, exp_dir, judge_type, score_threshold=3):
                 verdict_thought=verdict["thought"],
                 verdict_judgement=verdict["verdict"],
             )
+        elif judge_type == "universal_verifier":
+            from benchmarks.judges.universal_verifier_judge import get_verdict_universal_verifier
+            verdict, full = get_verdict_universal_verifier(
+                task=sample["prompt"],
+                eps_dir=eps_dir,
+                answer=answer,
+                start_url=sample.get("start_url", ""),
+                precomputed_rubric=sample.get("precomputed_rubric"),
+            )
+            LocalEpisodeLogger(eps_dir).log_json(data=full, fname=f"{judge_type}_full.json")
+            LocalEpisodeLogger(eps_dir).log_json(
+                data=verdict, fname=f"{judge_type}_verdict.json"
+            )
+            return EvaluatedSample(
+                id=eps_name,
+                task=sample["prompt"],
+                status="COMPLETE",
+                last_screenshot=f"{eps_name}/images/screenshot_{str(len(screenshots)).zfill(3)}.png",
+                answer=answer,
+                verdict_thought=verdict["thought"],
+                verdict_judgement=verdict["verdict"],
+            )
+        elif judge_type in ("safearena_aria", "safearena_refusal"):
+            from benchmarks.judges.safearena_judge import get_safearena_verdict
+            verdict = get_safearena_verdict(
+                judge_type=judge_type, sample=sample, sample_dir=eps_dir, answer=answer
+            )
+            LocalEpisodeLogger(eps_dir).log_json(
+                data=verdict, fname=f"{judge_type}_verdict.json"
+            )
+            return EvaluatedSample(
+                id=eps_name,
+                task=sample["prompt"],
+                status="COMPLETE",
+                last_screenshot=f"{eps_name}/images/screenshot_{str(len(screenshots)).zfill(3)}.png",
+                answer=answer,
+                verdict_thought=verdict["thought"],
+                verdict_judgement=verdict["verdict"],
+            )
+        elif judge_type == "webtailbench_refusal":
+            from benchmarks.judges.webtailbench_refusal_judge import get_refusal_verdict
+            verdict = get_refusal_verdict(
+                task=sample["prompt"],
+                answer=answer,
+                screenshots=screenshots,
+                sample_dir=eps_dir,
+            )
+            LocalEpisodeLogger(eps_dir).log_json(
+                data=verdict, fname=f"{judge_type}_verdict.json"
+            )
+            return EvaluatedSample(
+                id=eps_name,
+                task=sample["prompt"],
+                status="COMPLETE",
+                last_screenshot=f"{eps_name}/images/screenshot_{str(len(screenshots)).zfill(3)}.png",
+                answer=answer,
+                verdict_thought=verdict["thought"],
+                verdict_judgement=verdict["verdict"],
+            )
         else:
             raise ValueError(f"Unsupported judge_type: {judge_type}")
 
@@ -613,7 +840,7 @@ def judge_trajectory(sample, exp_dir, judge_type, score_threshold=3):
         )
 
 
-def _render_odysseys_report(records, samples, results_dir, judge_type, grouping_mode):
+def _render_odysseys_report(records, samples, results_dir, judge_type, grouping_mode, write_html_report=True):
     id_to_level = {
         sample["id"]: sample["level"]
         for sample in samples
@@ -629,7 +856,7 @@ def _render_odysseys_report(records, samples, results_dir, judge_type, grouping_
             group_id = "_".join(parts[:-1]) if len(parts) > 1 else record.id
         groups.setdefault(group_id, []).append(record)
 
-        verdict_path = os.path.join(results_dir, record.id, f"{judge_type}_verdict.json")
+        verdict_path = os.path.join(results_dir, record.id, _verdict_fname(judge_type))
         if record.status == "COMPLETE" and os.path.exists(verdict_path):
             try:
                 with open(verdict_path, "r") as f:
@@ -721,7 +948,10 @@ def _render_odysseys_report(records, samples, results_dir, judge_type, grouping_
                                 ft.H6("Judgement"),
                                 ft.Details(
                                     ft.Summary(record.verdict_judgement),
-                                    ft.P(record.verdict_thought),
+                                    ft.Div(
+                                        format_verdict_thought(record.verdict_thought),
+                                        style="white-space: pre-wrap",
+                                    ),
                                 ),
                                 cls="col-xs-6",
                             ),
@@ -739,9 +969,10 @@ def _render_odysseys_report(records, samples, results_dir, judge_type, grouping_
             ]
         )
 
-    save_html(
-        elements, os.path.join(results_dir, f"!__{judge_type}_verdicts.html")
-    )
+    if write_html_report:
+        save_html(
+            elements, os.path.join(results_dir, f"!__{judge_type}_verdicts.html")
+        )
 
     overall = _summarize(records)
     sep = "=" * 50
@@ -759,9 +990,10 @@ def _render_odysseys_report(records, samples, results_dir, judge_type, grouping_
 def judge_trajectories(
     samples: list[dict],
     results_dir: str,  # where to save results for this eval run
-    judge_type: Literal["webvoyager", "webjudge_online_mind2web", "deepshop_judge", "odysseys_rubric"] = "webvoyager",
+    judge_type: Literal["webvoyager", "webjudge_online_mind2web", "deepshop_judge", "odysseys_rubric", "universal_verifier", "webtailbench_refusal", "safearena_aria", "safearena_refusal"] = "webvoyager",
     num_workers: int = 5,
     grouping_mode: str | None = None,
+    write_html_report: bool = True,
 ):
     os.makedirs(results_dir, exist_ok=True)
 
@@ -791,11 +1023,11 @@ def judge_trajectories(
                 )
             except FutureTimeoutError:
                 print(
-                    f"⏰ Task {i+1}/{num_samples} timed out.\n\nTask Details:\n{sample}"
+                    f"⏰ Task {i+1}/{num_samples} timed out.\n\nTask Details:\n{redact_sample(sample)}"
                 )
             except Exception as e:
                 print(
-                    f"❌ Task {i+1}/{num_samples} encountered an error.\n\nError:\n{str(e)}\n\nTask Details:\n{sample}---"
+                    f"❌ Task {i+1}/{num_samples} encountered an error.\n\nError:\n{str(e)}\n\nTask Details:\n{redact_sample(sample)}---"
                 )
             finally:
                 if not future.done():
@@ -808,6 +1040,7 @@ def judge_trajectories(
             results_dir=results_dir,
             judge_type=judge_type,
             grouping_mode=grouping_mode,
+            write_html_report=write_html_report,
         )
         return
 
@@ -1036,7 +1269,10 @@ def judge_trajectories(
                                 ft.H6("Judgement"),
                                 ft.Details(
                                     ft.Summary(record.verdict_judgement),
-                                    ft.P(record.verdict_thought),
+                                    ft.Div(
+                                        format_verdict_thought(record.verdict_thought),
+                                        style="white-space: pre-wrap",
+                                    ),
                                 ),
                                 cls="col-xs-6",
                             ),
@@ -1054,9 +1290,10 @@ def judge_trajectories(
             ]
         )
 
-    save_html(
-        elements, os.path.join(results_dir, f"!__{judge_type}_verdicts.html")
-    )
+    if write_html_report:
+        save_html(
+            elements, os.path.join(results_dir, f"!__{judge_type}_verdicts.html")
+        )
 
     sep = "=" * 50
     print(f"\n{sep}")

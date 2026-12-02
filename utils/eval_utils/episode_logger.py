@@ -57,9 +57,6 @@ class LocalEpisodeLogger:
         )
         return extra_element_properties_name
 
-    def log_system_message(self, msg):
-        self.write_to_file(content=msg, fname="system_message.md")
-
     def log_screenshot(self, img: Image.Image, step: int):
         screenshot_name = f"screenshot_{str(step).zfill(3)}.png"
         self.log_image(img, screenshot_name)

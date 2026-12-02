@@ -1,0 +1,197 @@
+import logging
+import os
+from copy import deepcopy
+
+import wandb
+from wandb.errors import CommError
+
+logger = logging.getLogger(__name__)
+
+
+def _is_offline_mode(args) -> bool:
+    """Detect whether W&B should run in offline mode.
+
+    Priority order:
+    1) args.wandb_mode if provided
+    2) WANDB_MODE environment variable
+    """
+    if args.wandb_mode:
+        return args.wandb_mode == "offline"
+    return os.environ.get("WANDB_MODE") == "offline"
+
+
+def _get_wandb_init_timeout(args):
+    timeout = getattr(args, "wandb_init_timeout", None)
+    if timeout is not None:
+        return timeout
+
+    timeout_env = os.environ.get("WANDB_INIT_TIMEOUT")
+    if timeout_env is None:
+        return None
+
+    try:
+        return float(timeout_env)
+    except ValueError:
+        logger.warning("Ignore invalid WANDB_INIT_TIMEOUT=%r", timeout_env)
+        return None
+
+
+def _build_wandb_settings(*, args, offline: bool, primary: bool, extra_settings: dict | None = None):
+    settings_kwargs = dict(extra_settings or {})
+
+    init_timeout = _get_wandb_init_timeout(args)
+    if init_timeout is not None:
+        settings_kwargs["init_timeout"] = init_timeout
+
+    if offline:
+        settings_kwargs["mode"] = "offline"
+    else:
+        settings_kwargs["mode"] = "shared"
+        settings_kwargs["x_primary"] = primary
+        if not primary:
+            settings_kwargs["x_update_finish_state"] = False
+
+    return wandb.Settings(**settings_kwargs)
+
+
+def init_wandb_primary(args):
+    if not args.use_wandb:
+        args.wandb_run_id = None
+        return
+
+    # Set W&B mode if specified (overrides WANDB_MODE env var)
+    if args.wandb_mode:
+        os.environ["WANDB_MODE"] = args.wandb_mode
+        if args.wandb_mode == "offline":
+            logger.info("W&B offline mode enabled. Data will be saved locally.")
+        elif args.wandb_mode == "disabled":
+            logger.info("W&B disabled mode enabled. No data will be logged.")
+        elif args.wandb_mode == "online":
+            logger.info("W&B online mode enabled. Data will be uploaded to cloud.")
+
+    offline = _is_offline_mode(args)
+
+    # Only perform explicit login when NOT offline
+    if (not offline) and args.wandb_key is not None:
+        wandb.login(key=args.wandb_key, host=args.wandb_host)
+
+    # Prepare wandb init parameters
+    # add random 6 length string with characters
+    if args.wandb_random_suffix:
+        group = args.wandb_group + "_" + wandb.util.generate_id()
+        run_name = f"{group}-RANK_{args.rank}"
+    else:
+        group = args.wandb_group
+        run_name = args.wandb_group
+
+    # Prepare wandb init parameters
+    init_kwargs = {
+        "entity": args.wandb_team,
+        "project": args.wandb_project,
+        "group": group,
+        "name": run_name,
+        "config": _compute_config_for_logging(args),
+    }
+
+    # Configure settings based on offline/online mode
+    init_kwargs["settings"] = _build_wandb_settings(args=args, offline=offline, primary=True)
+
+    # Add custom directory if specified
+    if args.wandb_dir:
+        # Ensure directory exists to avoid backend crashes
+        os.makedirs(args.wandb_dir, exist_ok=True)
+        init_kwargs["dir"] = args.wandb_dir
+        logger.info(f"W&B logs will be stored in: {args.wandb_dir}")
+
+    # Resume a given run (e.g. a merged run of a preempted job) instead of starting a new one.
+    if getattr(args, "wandb_run_id", None):
+        init_kwargs["id"] = args.wandb_run_id
+        init_kwargs["resume"] = "allow"
+
+    wandb.init(**init_kwargs)
+
+    _init_wandb_common()
+
+    # Set wandb_run_id in args for easy access throughout the training process
+    args.wandb_run_id = wandb.run.id
+
+
+def _compute_config_for_logging(args):
+    output = deepcopy(args.__dict__)
+
+    whitelist_env_vars = [
+        "SLURM_JOB_ID",
+        # We may insert more default values here, and may also allow users to configure a whitelist
+    ]
+    output["env_vars"] = {k: v for k, v in os.environ.items() if k in whitelist_env_vars}
+
+    return output
+
+
+# https://docs.wandb.ai/guides/track/log/distributed-training/#track-all-processes-to-a-single-run
+def init_wandb_secondary(args, router_addr=None):
+    wandb_run_id = getattr(args, "wandb_run_id", None)
+    if wandb_run_id is None:
+        return
+
+    # Set W&B mode if specified (same as primary)
+    if args.wandb_mode:
+        os.environ["WANDB_MODE"] = args.wandb_mode
+
+    offline = _is_offline_mode(args)
+
+    if (not offline) and args.wandb_key is not None:
+        wandb.login(key=args.wandb_key, host=args.wandb_host)
+
+    # Configure settings based on offline/online mode
+    settings_kwargs = {}
+
+    if getattr(args, "sglang_enable_metrics", False) and router_addr is not None:
+        logger.info(f"Forward SGLang metrics at {router_addr} to WandB.")
+        settings_kwargs |= dict(
+            x_stats_open_metrics_endpoints={
+                "sgl_engine": f"{router_addr}/engine_metrics",
+            },
+            x_stats_open_metrics_filters={
+                "sgl_engine.*": {},
+            },
+        )
+
+    init_kwargs = {
+        "id": wandb_run_id,
+        "entity": args.wandb_team,
+        "project": args.wandb_project,
+        "config": args.__dict__,
+        "resume": "allow",
+        "reinit": True,
+        "settings": _build_wandb_settings(args=args, offline=offline, primary=False, extra_settings=settings_kwargs),
+    }
+
+    # Add custom directory if specified
+    if args.wandb_dir:
+        os.makedirs(args.wandb_dir, exist_ok=True)
+        init_kwargs["dir"] = args.wandb_dir
+
+    try:
+        wandb.init(**init_kwargs)
+    except CommError:
+        logger.exception(
+            "Secondary W&B initialization failed for run %s. "
+            "Continue training without secondary W&B logging.",
+            wandb_run_id,
+        )
+        return
+
+    _init_wandb_common()
+
+
+def _init_wandb_common():
+    wandb.define_metric("train/step")
+    wandb.define_metric("train/*", step_metric="train/step")
+    wandb.define_metric("rollout/step")
+    wandb.define_metric("rollout/*", step_metric="rollout/step")
+    wandb.define_metric("multi_turn/*", step_metric="rollout/step")
+    wandb.define_metric("passrate/*", step_metric="rollout/step")
+    wandb.define_metric("eval/step")
+    wandb.define_metric("eval/*", step_metric="eval/step")
+    wandb.define_metric("perf/*", step_metric="rollout/step")
