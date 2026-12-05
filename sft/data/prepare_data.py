@@ -3,12 +3,13 @@
   python data/prepare_data.py --data_dir $DATA_DIR
 
 Writes:
-  episodes/<source>/<episode id>/   trajectory.json, metadata.json ({"goal"}), images/, user_message/ (empty)
+  episodes/<sample_id>/             trajectory.json, metadata.json ({"goal"}), images/, user_message/ (empty)
                                     from the long_tail_websites, harder_tasks, multi_website and molmowebmix1_filtered
-                                    configs; <source>/<episode id> is the row's episode_id
+                                    configs
   safety/safety_v1.jsonl            the safety rows from v1.1 (WildGuard prompts), each written twice in a row, as
                                     trained
   safety/safety_v2.jsonl            the rewritten harmful web tasks, once each
+                                    (which rows are which: safety_v1 / safety_v2 in episode_lists_stage2.json.gz)
   safety/images/blank_1280x720.png
   grounding/<config>.jsonl          pointing, web_grounding, web_grounding_synthetic (allenai/MolmoWebMix2-Grounding)
                                     and screenshot_qa (allenai/MolmoWebMix2-VQA), row for row as trained
@@ -18,6 +19,7 @@ Writes:
 """
 import argparse
 import glob
+import gzip
 import json
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -30,7 +32,8 @@ REPOS = {"allenai/MolmoWebMix2": ["long_tail_websites", "harder_tasks", "multi_w
          "allenai/MolmoWebMix2-VQA": ["screenshot_qa"]}
 TRAJ_CONFIGS = REPOS["allenai/MolmoWebMix2"][:4]
 GROUNDING_CONFIGS = REPOS["allenai/MolmoWebMix2-Grounding"] + REPOS["allenai/MolmoWebMix2-VQA"]
-SAFETY_COPIES = {"safety_v1.1": ("safety_v1", 2), "safety_v2": ("safety_v2", 1)}  # episode_id prefix -> file, copies
+HERE = os.path.dirname(os.path.abspath(__file__))
+SAFETY_COPIES = {"safety_v1": 2, "safety_v2": 1}  # file -> copies of each row, as trained
 SYSTEM = "molmoweb"
 BLANK = "blank_1280x720.png"
 
@@ -52,10 +55,10 @@ def write_episodes(job):
     """One parquet file -> episode directories. Returns the number of episodes written."""
     path, data_dir = job
     n = 0
-    for batch in pq.ParquetFile(path).iter_batches(batch_size=16, columns=["episode_id", "instruction", "trajectory",
+    for batch in pq.ParquetFile(path).iter_batches(batch_size=16, columns=["sample_id", "instruction", "trajectory",
                                                                           "images"]):
         for row in batch.to_pylist():
-            ep_dir = os.path.join(data_dir, "episodes", row["episode_id"])
+            ep_dir = os.path.join(data_dir, "episodes", row["sample_id"])
             os.makedirs(os.path.join(ep_dir, "images"), exist_ok=True)
             os.makedirs(os.path.join(ep_dir, "user_message"), exist_ok=True)
             with open(os.path.join(ep_dir, "trajectory.json"), "w") as f:
@@ -92,10 +95,12 @@ def write_safety(args):
     out_dir = os.path.join(args.data_dir, "safety")
     os.makedirs(os.path.join(out_dir, "images"), exist_ok=True)
     image = os.path.join(out_dir, "images", BLANK)
-    lines = {name: [] for name, _ in SAFETY_COPIES.values()}
+    lists = json.load(gzip.open(os.path.join(HERE, "episode_lists_stage2.json.gz"), "rt"))
+    file_of = {s: name for name in SAFETY_COPIES for s in lists[name]}
+    lines = {name: [] for name in SAFETY_COPIES}
     for path in parquet_files(args, "safety"):
-        for row in pq.read_table(path, columns=["episode_id", "instruction", "trajectory", "images"]).to_pylist():
-            name, copies = SAFETY_COPIES[row["episode_id"].split("/")[0]]
+        for row in pq.read_table(path, columns=["sample_id", "instruction", "trajectory", "images"]).to_pylist():
+            name = file_of[row["sample_id"]]; copies = SAFETY_COPIES[name]
             if not os.path.exists(image):
                 with open(image, "wb") as f:
                     f.write(row["images"][0]["bytes"])

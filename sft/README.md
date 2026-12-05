@@ -27,7 +27,8 @@ screenshot, and the model's reply (a thought plus a `computer_use` tool call). L
   trained.
 - `data/build_rows.py`: turns one recorded episode into training rows.
 - `data/build_mixture.py`: builds a stage's training set from `DATA_DIR`. The layout is in its docstring.
-  `data/episode_lists_*.json.gz` list the episodes used per source.
+  `data/episode_lists_*.json.gz` list, in training order, the episodes of each source by their `sample_id` in
+  MolmoWebMix2 (and, for stage 2, which safety rows come from each safety set).
 - `configs/`: LlamaFactory configs, one per model size and stage, and the DeepSpeed configs they use.
 - `tokenize_data.py`: optional. Tokenizes a config's data on CPU ahead of time.
 - `train.sh`: runs one config.

@@ -4,8 +4,8 @@
   python data/build_mixture.py --stage stage2 --data_dir $DATA_DIR --out $WORK_DIR/data/stage2 --traj_p 0.94
 
 Expected DATA_DIR layout:
-  episodes/<source>/<episode id>/   trajectory.json, metadata.json, images/, user_message/
-                                    (the episodes of each source are listed in episode_lists_<stage>.json.gz)
+  episodes/<sample_id>/             trajectory.json, metadata.json, images/, user_message/
+                                    (episode_lists_<stage>.json.gz lists each source's episodes by sample_id, in order)
   grounding/pointing.jsonl, grounding/web_grounding.jsonl, grounding/web_grounding_synthetic.jsonl,
   grounding/screenshot_qa.jsonl     (sharegpt rows: messages + images)
   safety/safety_v1.jsonl, safety/safety_v2.jsonl   (sharegpt rows: messages + images + system; stage 2 only)
@@ -55,8 +55,8 @@ SHAREGPT_SYS = {"formatting": "sharegpt",
 
 
 def convert_seeded(args):
-    ep_id, ep_dir = args
-    random.seed(ep_id)  # click points are drawn with the global random module
+    sample_id, ep_dir = args
+    random.seed(sample_id)  # click points are drawn with the global random module
     return convert_episode(ep_dir)
 
 
@@ -65,7 +65,7 @@ def build_rows(data_dir, stage, sources, limit_eps):
     lines, ks = [], []
     for name in sources:
         eps = lists[name][:limit_eps] if limit_eps else lists[name]
-        jobs = [(f"{name}/{e}", os.path.join(data_dir, "episodes", name, e)) for e in eps]
+        jobs = [(s, os.path.join(data_dir, "episodes", s)) for s in eps]
         n_rows = 0
         with Pool(64) as pool:
             for rows, _ in pool.imap(convert_seeded, jobs, chunksize=8):
