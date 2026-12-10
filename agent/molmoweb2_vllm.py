@@ -41,8 +41,7 @@ from agent.actions import (
     Scroll,
     SendMsgToUser,
 )
-from agent.utils import AgentBase, openai_base_url
-from agent.vllm_base import _encode_image
+from agent.utils import AgentBase, encode_image, openai_base_url
 
 SYSTEM_MESSAGE = "molmoweb"
 MAX_PAST_STEPS = 30
@@ -251,7 +250,7 @@ class Molmoweb2VLLMAgent(AgentBase):
         user_text = _utf8_safe(self._user_text(obs))
         self.history.append({"role": "user", "text": user_text})
         # Sent at native resolution: the server's processor resizes it as in training.
-        self.screenshot_b64 = _encode_image(image_np)
+        self.screenshot_b64 = encode_image(image_np)
 
         request = self._build_request()
         raw_output = _utf8_safe(self.predictor.predict(request))

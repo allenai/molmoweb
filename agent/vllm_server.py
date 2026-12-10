@@ -1,27 +1,24 @@
 """Launches a vLLM OpenAI-compatible server for one of the vLLM-backed agents.
 
-    python -m agent.vllm_server <agent_type>      # fara15 | molmoweb2 | qwen35_computer_use | qwen_vllm | glm_solver
+    python -m agent.vllm_server <agent_type>      # fara15 | molmoweb2 | qwen35 | glm_5.3_flash_agent
 
 Each preset is the serving config that agent's prompt was built against:
 
-  fara15, molmoweb2, qwen35_computer_use
+  fara15, molmoweb2, qwen35
       The checkpoint's own chat template with no override and no reasoning parser, matching
       the reference harness's plain `vllm serve <model>`. Fara's template opens a <think>
       block in the generation prompt, so responses come back as reasoning, then the visible
-      text, then the <tool_call>; molmoweb2 and qwen35_computer_use turn thinking off per
+      text, then the <tool_call>; molmoweb2 and qwen35 turn thinking off per
       request (chat_template_kwargs enable_thinking=false). Passing --chat-template or a
       reasoning parser would change the prompt the model was trained against.
-  qwen_vllm, qwen_vllm_axtree
-      32k context; ENABLE_THINKING=1 adds the qwen3 reasoning parser so <think> blocks land in
-      reasoning_content instead of the main text.
-  glm_solver
+  glm_5.3_flash_agent
       GLM-5.3-Flash FP8 on 8 GPUs; needs a vLLM build that has the model (the
       vllm/vllm-openai:glm53-flash image). Thinking is always on, so the glm45 reasoning
       parser is required, and the agent requests actions as native tool calls (glm47 parser).
 
 Env vars: CKPT (default: the preset's model), PORT (the agent's default endpoint port),
 HOST, SERVED_MODEL_NAME, TENSOR_PARALLEL_SIZE, MAX_MODEL_LEN, GPU_MEMORY_UTILIZATION,
-LIMIT_MM_IMAGES, GDN_PREFILL_BACKEND, ENABLE_THINKING.
+LIMIT_MM_IMAGES, GDN_PREFILL_BACKEND.
 
 Deliberately imports nothing from agent/: it runs in the vLLM venv, which does not carry the
 agents' dependencies.
@@ -43,14 +40,11 @@ _TOOL_CALL = {
 PRESETS = {
     "fara15": {**_TOOL_CALL, "ckpt": "microsoft/Fara1.5-9B"},
     "molmoweb2": {**_TOOL_CALL, "ckpt": "allenai/molmoweb2_9B"},
-    "qwen35_computer_use": {**_TOOL_CALL, "ckpt": "Qwen/Qwen3.5-9B"},
-    "qwen_vllm": {"ckpt": "Qwen/Qwen3.5-9B", "port": "8003", "max_model_len": "32768",
-                  "reasoning_parser": True},
+    "qwen35": {**_TOOL_CALL, "ckpt": "Qwen/Qwen3.5-9B"},
 }
-PRESETS["qwen_vllm_axtree"] = PRESETS["qwen_vllm"]
-PRESETS["glm_solver"] = {
+PRESETS["glm_5.3_flash_agent"] = {
     "ckpt": "zai-org/GLM-5.3-Flash", "port": "8000", "max_model_len": "131072",
-    "served_model_name": "glm-5.3-flash",   # what agent/glm_solver_agent.py requests
+    "served_model_name": "glm-5.3-flash",   # what agent/glm53_flash_agent.py requests
     "tensor_parallel_size": "8", "limit_mm_images": "8", "gdn": False,
     "extra": ["--max-num-seqs", "64", "--reasoning-parser", "glm45",
               "--tool-call-parser", "glm47", "--enable-auto-tool-choice",
@@ -93,8 +87,6 @@ def build_command(agent_type: str, api_server_path: str) -> list[str]:
     cmd += preset.get("extra", [])
     if preset.get("gdn", True) and _on("GDN_PREFILL_BACKEND", "1"):
         cmd += ["--gdn-prefill-backend", "triton"]  # avoid ninja JIT for Qwen3.5 GDN layers
-    if preset.get("reasoning_parser") and _on("ENABLE_THINKING", "0"):
-        cmd += ["--enable-reasoning-parser", "--reasoning-parser", "qwen3"]
     return cmd
 
 

@@ -62,8 +62,7 @@ from agent.actions import (
     Scroll,
     SendMsgToUser,
 )
-from agent.utils import AgentBase, openai_base_url
-from agent.vllm_base import _encode_image
+from agent.utils import AgentBase, encode_image, openai_base_url
 
 # ---------------------------------------------------------------------------
 # Model constants (see module docstring for provenance)
@@ -126,7 +125,7 @@ For each function call, return a json object with function name and arguments wi
 # The `computer_use` tool block on its own: FARA15_SYSTEM_MESSAGE from the function-signature
 # preamble to the end, i.e. without the identity, training-provenance and critical-points
 # sections. Sliced rather than retyped so it stays byte-identical to the block Fara-1.5 and our
-# tool-call SFTs see. Used by agent/qwen35_computer_use.py.
+# tool-call SFTs see. Used by agent/qwen35.py.
 COMPUTER_USE_TOOL_BLOCK = FARA15_SYSTEM_MESSAGE[
     FARA15_SYSTEM_MESSAGE.index("You are provided with function signatures"):
 ]
@@ -657,7 +656,7 @@ class Fara15VLLMAgent(AgentBase):
 
     def _user_turn(self, image_np: np.ndarray, text: str, preserve_text: bool) -> dict:
         text = _utf8_safe(text)
-        b64 = _encode_image(_resize_screenshot(image_np))
+        b64 = encode_image(_resize_screenshot(image_np))
         return {
             "role": "user",
             "preserve_text": preserve_text,

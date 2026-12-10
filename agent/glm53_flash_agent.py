@@ -1,12 +1,13 @@
-"""GLM-5.3-Flash screenshot agent (agent_type `glm_solver`).
+"""GLM-5.3-Flash screenshot agent (agent_type `glm_5.3_flash_agent`).
 
-Runs the opus5_solver harness -- same observation rendering, history and action mapping --
-against a self-hosted GLM-5.3-Flash behind a vLLM OpenAI-compatible server. Actions are
+Observation is a screenshot plus the URL; actions are pixel coordinates; history follows
+molmoweb's `# PREVIOUS STEPS` rendering. The model is a self-hosted GLM-5.3-Flash behind a
+vLLM OpenAI-compatible server. Actions are
 requested through native function calling (one tool per action) rather than a JSON-schema
 grammar, the prompt adds loop/budget rules, and the model's key names and empty values are
 repaired before execution.
 
-Serve with `python -m agent.vllm_server glm_solver` (needs a vLLM build that has GLM-5.3-Flash,
+Serve with `python -m agent.vllm_server glm_5.3_flash_agent` (needs a vLLM build that has GLM-5.3-Flash,
 e.g. the vllm/vllm-openai:glm53-flash image). All settings are pinned below: the run that
 scored 73.3% on Online-Mind2Web used exactly these.
 """
@@ -15,23 +16,106 @@ import json
 import random
 import re
 import time
+from io import BytesIO
 from typing import Any
 
-from agent.actions import SolverAction, SolverActionOutput
-from agent.opus5_solver_agent import MAX_API_ATTEMPTS, Opus5SolverAgent
-from agent.utils import openai_base_url
+import numpy as np
+from PIL import Image
+
+from agent.actions import (
+    ALL_ACTIONS, ActionOutput, BrowserNav, Goto, KeyboardPress, KeyboardType, MemorizeFact,
+    MouseClick, Noop, ReportInfeasible, Scroll, SendMsgToUser, SolverAction,
+    SolverActionOutput,
+)
+from agent.utils import AgentBase, openai_base_url
 
 MAX_TOKENS = 16000
 THOUGHT_MAX_CHARS = 600
 TIMEOUT_S = 900.0
+MAX_API_ATTEMPTS = 5
 TEMPERATURE = 1.0
 TOP_P = 0.95
 MODEL = "glm-5.3-flash"          # the server's --served-model-name
 EFFORT = "high"                  # chat_template_kwargs reasoning_effort: low | high | max
 N_PAST_IMAGES = 3
 MAX_PAST_STEPS = 25
+# Must match the real browser or every click lands off-target. Browserbase's
+# advanced_stealth pins this to 1280x720 and ignores the session viewport setting.
 VIEWPORT_WIDTH, VIEWPORT_HEIGHT = 1280, 720
 DEFAULT_ENDPOINT = "http://localhost:8000/v1"
+
+
+def to_action(a: SolverAction) -> ALL_ACTIONS:
+    """Map a flat action onto an executable action.
+
+    Unmappable output becomes ReportInfeasible, as in the other agents.
+    """
+    t, v = a.action_type, (a.value or "").strip()
+
+    if t in ("click", "double_click", "right_click"):
+        if a.x is None or a.y is None:
+            return ReportInfeasible(infeasibility_reason=f'{t} needs both `x` and `y` pixel coordinates.')
+        return MouseClick(
+            x=a.x, y=a.y,
+            button="right" if t == "right_click" else "left",
+            click_type="double" if t == "double_click" else "single",
+        )
+    if t == "scroll":
+        # `amount` is a percent of viewport height; omitting it means one full viewport.
+        # The clamp is a backstop, not pixel detection: a value that slipped back into
+        # pixels still scrolls the full 5 viewports, it just cannot scroll 50.
+        pct = 100 if a.amount is None else max(-500, min(500, a.amount))
+        return Scroll(delta_x=0, delta_y=pct / 100.0 * VIEWPORT_HEIGHT)
+    if t in ("go_back", "new_tab"):
+        return BrowserNav(nav_type=t, index=-1)
+    if t == "tab_focus":
+        if a.index is None:
+            return ReportInfeasible(infeasibility_reason="tab_focus needs `index`.")
+        return BrowserNav(nav_type="tab_focus", index=a.index)
+    if t == "wait":
+        return Noop(noop_reason="loading")
+
+    if not v:
+        return ReportInfeasible(infeasibility_reason=f'{t} needs `value`.')
+    if t == "type":
+        return KeyboardType(text=v)
+    if t == "key":
+        return KeyboardPress(key=v)
+    if t == "goto":
+        return Goto(url=v)
+    if t == "memorize_fact":
+        return MemorizeFact(fact=v)
+    return SendMsgToUser(msg=f"[ANSWER] {v}")
+
+
+# The other agents never need this: their model writes the action dict as free text,
+# so they parse it out and store it verbatim (the step dict keeps it as `action`).
+# Opus returns a flat SolverAction through structured output, so no such dict exists
+# and the history line has to be built. Checked against steps_screenshot_mwtraj.jsonl:
+# every name molmoweb records is already ours (keyboard_type, keyboard_press, goto,
+# noop, browser_nav, send_msg_to_user, scroll) except the click pair -- 8,869 `click`,
+# zero `mouse_click`.
+MOLMOWEB_ACTION_NAMES = {"mouse_click": "click", "mouse_dblclick": "dblclick"}
+
+
+def history_action(action_obj: ALL_ACTIONS) -> dict:
+    """The action as molmoweb renders it in `# PREVIOUS STEPS`: a plain dict whose repr
+    goes straight into the prompt."""
+    d = {"name": MOLMOWEB_ACTION_NAMES.get(action_obj.name, action_obj.name),
+         **action_obj.model_dump()}
+    if isinstance(action_obj, Scroll):
+        # molmoweb's normalize_scroll_deltas: percent of the image dimension, one
+        # decimal (SCROLL_UPPER_BOUND=100), which is also the unit the model emits.
+        d["delta_x"] = round(d["delta_x"] / VIEWPORT_WIDTH * 100, 1)
+        d["delta_y"] = round(d["delta_y"] / VIEWPORT_HEIGHT * 100, 1)
+    return d
+
+
+def to_png(screenshot: np.ndarray) -> bytes:
+    buf = BytesIO()
+    Image.fromarray(screenshot).save(buf, format="PNG")
+    return buf.getvalue()
+
 
 SYSTEM_MESSAGE = """You are a web-browsing agent. You control a real Chrome browser on the live internet and complete tasks for a user.
 
@@ -271,9 +355,7 @@ class NativeToolsBackend:
         raise last_error
 
 
-class GlmSolverAgent(Opus5SolverAgent):
-    """opus5_solver's loop with the GLM backend and prompt. Skips the parent __init__,
-    which would build an Anthropic client."""
+class Glm53FlashAgent(AgentBase):
 
     VIEWPORT = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
 
@@ -292,11 +374,98 @@ class GlmSolverAgent(Opus5SolverAgent):
             width=VIEWPORT_WIDTH, height=VIEWPORT_HEIGHT,
             width_max=VIEWPORT_WIDTH - 1, height_max=VIEWPORT_HEIGHT - 1,
         )
-        print(f"🤖 glm_solver: {self.model}/effort={self.effort}")
+        print(f"🤖 glm_5.3_flash_agent: {self.model}/effort={self.effort}")
         self.reset()
 
+    def reset(self):
+        self.past_actions: list[dict[str, Any]] = []
+        self.action_names: list[str] = []
+        self.facts: list[str] = []
+        self.past_images: list[bytes] = []
+        self.pending_exit = False
+        self._last_inputs: dict[str, Any] | None = None
+
+    def get_last_model_inputs(self) -> dict[str, Any] | None:
+        return self._last_inputs
+
+    def _user_text(self, obs: dict) -> str:
+        # Section names, ordering and per-step rendering follow molmoweb's own
+        # MOLMOWEB_THINK_TEMPLATE (MolmoWeb 1, tag v1.0: train/olmo/models/molmo/data_formatter.py), so
+        # trajectories generated here match the context the student is trained on.
+        # Truncation is molmoweb's plain tail slice: dropped steps leave no marker, and
+        # the absolute `Step N` index is the only signal that history was cut.
+        parts = [f"\n# GOAL\n{obs.get('goal', '')}", "\n# PREVIOUS STEPS"]
+        # `lst[-0:]` is the whole list, so 0 past steps needs an explicit empty case.
+        shown = self.past_actions[-self.max_past_steps:] if self.max_past_steps else []
+        parts += [f"## Step {a['index']}\nTHOUGHT: {a['thought']}\nACTION: {a['action']}"
+                  for a in shown]
+
+        titles, urls = obs.get("open_pages_titles") or [], obs.get("open_pages_urls") or []
+        page = (obs.get("active_page_index") or [0])[0]
+        title = titles[page] if page < len(titles) else ""
+        url = urls[page] if page < len(urls) else obs.get("url", "")
+        parts.append(f"\n# CURRENTLY ACTIVE PAGE\nPage {page}: {title} | {url}")
+        if len(urls) > 1:
+            parts.append("\n# OPEN PAGES\n" + "\n".join(
+                f"Page {i}: {(titles[i] if i < len(titles) else '')} | {u}" for i, u in enumerate(urls)))
+
+        # molmoweb has no slot for either, so they sit between the last two sections.
+        if self.facts:
+            parts.append("\n# FACTS YOU MEMORIZED\n" + "\n".join(f"- {f}" for f in self.facts))
+        if obs.get("last_action_error"):
+            parts.append(f"\n# YOUR LAST ACTION FAILED\n{obs['last_action_error']}")
+
+        parts.append("\n# NEXT STEP\n")
+        return "\n".join(parts)
+
     def predict_action(self, obs: dict[str, Any]):
-        result = super().predict_action(obs)
-        if self._last_inputs is not None:
-            self._last_inputs["solver_config"] = f"vllm/{self.model}/effort={self.effort}"
-        return result
+        # Two steps -- [ANSWER] then [EXIT] -- so the judge can read the answer off the
+        # trajectory and the episode loop still stops.
+        if self.pending_exit:
+            action_obj = SendMsgToUser(msg="[EXIT]")
+            output = ActionOutput(thought="Ending the episode.", action=action_obj)
+            return "[EXIT]", {"action_str": str(action_obj), "action_output": output}
+
+        user_text = self._user_text(obs)
+        blocks: list[tuple[str, Any]] = [("text", user_text)]
+        # `lst[-0:]` is the whole list, so 0 past images needs an explicit empty case.
+        recent = self.past_images[-self.n_past_images:] if self.n_past_images else []
+        for i, png in enumerate(recent):
+            blocks.append(("text", f"\nScreenshot from {len(recent) - i} step(s) ago, for reference:"))
+            blocks.append(("image", png))
+        blocks.append(("text", "\nCurrent screenshot of the browser viewport:"))
+        blocks.append(("image", to_png(obs["screenshot"])))
+
+        parsed, raw, usage = self.backend.predict(self.system_message, blocks)
+        action_obj = to_action(parsed.action)
+        parsed = ActionOutput(thought=parsed.thought, action=action_obj)
+
+        if action_obj.name == "memorize_fact":
+            self.facts.append(action_obj.fact)
+
+        if isinstance(action_obj, SendMsgToUser):
+            self.pending_exit = True
+
+        self.past_actions.append({"index": len(self.past_actions) + 1,
+                                  "thought": parsed.thought,
+                                  "action": history_action(action_obj)})
+        self.action_names.append(action_obj.name)
+        # Only the tail is ever sent; keeping every screenshot leaks memory over 100 steps.
+        self.past_images = (self.past_images + [to_png(obs["screenshot"])])[-(self.n_past_images + 1):]
+
+        self._last_inputs = {
+            "system_message": self.system_message,
+            "user_message": user_text,
+            # log_episode strips `user_message` out of `other_obs`, so the page fields
+            # are the only record of the active tab in trajectory.json. Rebuilding the
+            # molmoweb prompt (data/make_screenshot_mwtraj.py reads exactly these keys
+            # off `other_obs`) renders "Page 0:  | " without them.
+            "page_index": (obs.get("active_page_index") or [0])[0],
+            "url": obs.get("url", ""),
+            "open_pages_titles": obs.get("open_pages_titles") or [],
+            "open_pages_urls": obs.get("open_pages_urls") or [],
+            "solver_config": f"vllm/{self.model}/effort={self.effort}",
+            "usage": usage,
+            "screenshot_size": [obs["screenshot"].shape[1], obs["screenshot"].shape[0]],
+        }
+        return raw, {"action_str": str(action_obj), "action_output": parsed}

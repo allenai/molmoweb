@@ -107,28 +107,24 @@ python benchmarks/generate_webtailbench_refusals_data.py --tsv WebTailBench-Refu
 |----------------|-------|-------|---------------|
 | `molmoweb2` | MolmoWeb2 (served by vLLM) | Screenshot | *(none: `--endpoint_or_checkpoint` is the vLLM URL)* |
 | `fara15` | Fara-1.5 (served by `python -m agent.vllm_server fara15`) | Screenshot | *(none)* |
-| `qwen_vllm` / `qwen_vllm_axtree` | Qwen3.5 (served by `python -m agent.vllm_server qwen_vllm`) | Screenshot / accessibility tree | *(none)* |
-| `glm_solver` | GLM-5.3-Flash (served by `python -m agent.vllm_server glm_solver`) | Screenshot | *(none)* |
-| `opus5_solver` | Claude (via `SOLVER_MODEL`) | Screenshot | `ANTHROPIC_API_KEY` |
+| `glm_5.3_flash_agent` | GLM-5.3-Flash (served by `python -m agent.vllm_server glm_5.3_flash_agent`) | Screenshot | *(none)* |
 | `gemini_cua` | `gemini-2.5-computer-use-preview` | Screenshot | `GOOGLE_API_KEY` |
 | `gemini_axtree` | `gemini-3-flash-preview` | Accessibility tree | `GOOGLE_API_KEY` |
-| `gpt_axtree` | `gpt-5` (via `GPT_AXTREE_MODEL` env var) | Accessibility tree | `OPENAI_API_KEY` |
-| `qwen35_computer_use` | Raw Qwen3.5 with a neutral `computer_use` prompt, thinking off (served by `python -m agent.vllm_server qwen35_computer_use`) | Screenshot | *(none)* |
+| `qwen35` | Raw Qwen3.5 with a neutral `computer_use` prompt, thinking off (served by `python -m agent.vllm_server qwen35`) | Screenshot | *(none)* |
 | `molmoweb1` | MolmoWeb 1 (served by `python -m agent.molmoweb1_server`, HF transformers) | Screenshot | *(none)* |
 | `openwebrl` | OpenWebRL-4B (served by `python -m agent.openwebrl_vllm_server`) | Screenshot | *(none)* |
 
 Every agent's settings (prompt, sampling, history, viewport) are pinned in its own file to the
-model's official eval setup; `--max_past_steps` and `--sampling_*` only apply to `molmoweb2` and
-`qwen_vllm*`. Start the server, then run with the default endpoint:
+model's official eval setup; `--sampling_*` only applies to `molmoweb2`. Start the server, then run with the default endpoint:
 
 | Model | Server | `--agent_type` |
 |-------|--------|----------------|
 | MolmoWeb 2 | `CKPT=allenai/molmoweb2_9B python -m agent.vllm_server molmoweb2` | `molmoweb2` |
 | MolmoWeb 1 | `CKPT=allenai/MolmoWeb-8B python -m agent.molmoweb1_server` | `molmoweb1` |
 | Fara-1.5 | `python -m agent.vllm_server fara15` | `fara15` |
-| Qwen3.5 | `CKPT=Qwen/Qwen3.5-9B python -m agent.vllm_server qwen35_computer_use` | `qwen35_computer_use` |
+| Qwen3.5 | `CKPT=Qwen/Qwen3.5-9B python -m agent.vllm_server qwen35` | `qwen35` |
 | OpenWebRL | `CKPT=OpenWebRL/OpenWebRL-4B python -m agent.openwebrl_vllm_server` | `openwebrl` (set the same `CKPT`) |
-| GLM-5.3-Flash | `python -m agent.vllm_server glm_solver` (8 GPUs, GLM vLLM image) | `glm_solver` |
+| GLM-5.3-Flash | `python -m agent.vllm_server glm_5.3_flash_agent` (8 GPUs, GLM vLLM image) | `glm_5.3_flash_agent` |
 | Gemini (axtree) | none, `GOOGLE_API_KEY` | `gemini_axtree` |
 
 ### `molmoweb2`
@@ -157,10 +153,6 @@ Uses [Gemini computer-use](https://ai.google.dev/gemini-api/docs/computer-use) (
 ### `gemini_axtree`
 
 Uses `gemini-3-flash-preview` by default with accessibility tree input only (no screenshot). Set `GOOGLE_API_KEY` before running.
-
-### `gpt_axtree`
-
-Uses accessibility tree input only (no screenshot). Model defaults to `gpt-5` and can be overridden via the `GPT_AXTREE_MODEL` environment variable. Set `OPENAI_API_KEY` before running.
 
 ---
 
@@ -229,7 +221,7 @@ Sessions are stopped explicitly when the task ends, so they do not bill to their
 
 ## Running Evaluations
 
-For `molmoweb2`, `fara15`, `qwen_vllm*` and `glm_solver`, start the model server before the run (see [Quick Start](../README.md#quick-start)). API-based agents (`opus5_solver`, `gemini_cua`, `gemini_axtree`, `gpt_axtree`) don't need a local server.
+For `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl` and `glm_5.3_flash_agent`, start the model server before the run (see [Quick Start](../README.md#quick-start)). API-based agents (`gemini_cua`, `gemini_axtree`) don't need a local server.
 
 ### MolmoWeb2 on WebVoyager (simple env)
 
@@ -494,20 +486,20 @@ uv run python -m benchmarks.benchmarks run [OPTIONS]
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
 | `results_dir` | `str` | *(required)* | Output directory for trajectory logs. |
-| `agent_type` | `str` | *(required)* | Agent: `molmoweb2`, `fara15`, `qwen_vllm`, `qwen_vllm_axtree`, `glm_solver`, `opus5_solver`, `gemini_cua`, `gemini_axtree`, `gpt_axtree`. |
+| `agent_type` | `str` | *(required)* | Agent: `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm_5.3_flash_agent`, `gemini_cua`, `gemini_axtree`. |
 | `benchmark` | `str` | `"custom"` | Benchmark: `custom`, `deepshop`, `webvoyager`, `online_mind2web`, `odysseys`, `webtailbench`, `webtailbench2`, `webtailbench_refusals`. |
 | `data_path` | `str` | `None` | Override the default data file for the benchmark. Required for `custom`. |
-| `endpoint_or_checkpoint` | `str` | `None` | URL of the model server for `molmoweb2`, `fara15`, `qwen_vllm*`. |
-| `model_checkpoint` | `str` | `None` | Checkpoint name/path for `qwen_vllm*` (defaults to `$CKPT`). |
+| `endpoint_or_checkpoint` | `str` | `None` | URL of the model server for the self-hosted agents (each has a default). |
+| `model_checkpoint` | `str` | `None` | Checkpoint whose tokenizer `openwebrl` renders prompts with (defaults to `$CKPT`). |
 | `num_workers` | `int` | `5` | Parallel workers. Set `0` for sequential in-process execution. |
 | `max_steps` | `int` | `100` | Max agent steps per task. |
 | `env_type` | `str` | `"simple"` | `simple` (local Chromium), `browser_use`, `browserbase` (cloud), `static` (no browser: a frozen blank page, actions recorded but not executed -- for WebTailBench-Refusals), or `safearena` (local Chromium on the self-hosted SafeArena sites; set automatically by `--benchmark safearena`). |
 | `traj_timeout_in_s` | `float` | `1800` | Per-task wall-clock timeout in seconds. |
 | `step_timeout_in_s` | `float` | `120` | Per-step timeout in seconds. |
-| `max_past_steps` | `int` | `10` | Steps of history for `qwen_vllm*` (MolmoWeb2 always uses its trained window of 30). |
+| `max_past_steps` | `int` | `10` | Unused: every agent pins its own history window (MolmoWeb2: 30). |
 | `proxies` | `bool` | `False` | Residential proxy for `browserbase` / `browser_use`. |
-| `sampling_temperature` | `float` | `0.7` | Sampling temperature (`molmoweb2`, `qwen_vllm*`). |
-| `sampling_top_p` | `float` | `0.8` | Top-p (`molmoweb2`, `qwen_vllm*`). |
+| `sampling_temperature` | `float` | `0.7` | Sampling temperature (`molmoweb2`). |
+| `sampling_top_p` | `float` | `0.8` | Top-p (`molmoweb2`). |
 | `seed` | `int` | `123` | Random seed for task shuffling. |
 | `subset` | `str` | `"full"` | Run a slice: `range_<start>_<end>` (e.g. `range_0_50`). |
 

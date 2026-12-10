@@ -113,14 +113,11 @@ export BROWSERBASE_PROJECT_ID="your-browserbase-project-id"
 # Browser Use Cloud (required when --env_type browser_use)
 export BROWSER_USE_API_KEY="your-browser-use-api-key"
 
-# OpenAI (judges: webvoyager, WebJudge, Universal Verifier; and the gpt_axtree agent)
+# OpenAI (judges: webvoyager, WebJudge, Universal Verifier)
 export OPENAI_API_KEY="your-openai-api-key"
 
 # Google Gemini (gemini_cua / gemini_axtree agents and Gemini-based judges)
 export GOOGLE_API_KEY="your-google-api-key"
-
-# Anthropic (opus5_solver agent)
-export ANTHROPIC_API_KEY="your-anthropic-api-key"
 ```
 
 ---
@@ -198,8 +195,7 @@ See [extension/README.md](extension/README.md) for installation and usage.
 self-hosted sites), and **custom** tasks. Evaluation has two stages: **run** (the
 agent executes tasks in a browser and logs trajectories) and **judge** (an LLM judge scores each trajectory).
 
-Agents (`--agent_type`): `molmoweb2`, plus the baselines `fara15`, `qwen_vllm` / `qwen_vllm_axtree`,
-`qwen35_computer_use`, `glm_solver`, `opus5_solver`, `gemini_cua`, `gemini_axtree` and `gpt_axtree`.
+Agents (`--agent_type`): `molmoweb2`, plus the baselines `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm_5.3_flash_agent`, `gemini_cua` and `gemini_axtree`.
 
 Browser environments (`--env_type`): `simple` (local Chromium), `browser_use` and `browserbase` (hosted browsers;
 add `--proxies true` for a residential proxy), `static` (no browser, for WebTailBench-Refusals), and `safearena`

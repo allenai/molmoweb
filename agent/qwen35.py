@@ -1,4 +1,4 @@
-"""Raw Qwen3.5 as a computer-use web agent with a neutral prompt (agent_type=qwen35_computer_use).
+"""Raw Qwen3.5 as a computer-use web agent with a neutral prompt (agent_type=qwen35).
 
 The "starting model" baseline for our MolmoWeb tool-call SFTs: same action interface as the
 fara15 agent (Qwen's `computer_use` tool, coordinates in a 1000x1000 display space rescaled to
@@ -13,7 +13,7 @@ the screenshot, the same action mapper), but
     top_p 0.8;
   - thinking OFF via the checkpoint's own chat template (`enable_thinking: false` in the
     request's chat_template_kwargs; Qwen3.5's template then puts an empty <think></think> in
-    the generation prompt). Served by `python -m agent.vllm_server qwen35_computer_use`, which
+    the generation prompt). Served by `python -m agent.vllm_server qwen35`, which
     applies the checkpoint's template with no override and no reasoning parser.
 
 Everything is pinned here rather than taken from CLI flags, so a launcher that does not forward
@@ -76,7 +76,7 @@ def parse_qwen35_output(raw: str) -> tuple[str, dict]:
     return _clean_thoughts(raw[: match.start()]), args
 
 
-class Qwen35ComputerUseAgent(Fara15VLLMAgent):
+class Qwen35Agent(Fara15VLLMAgent):
     """Fara15VLLMAgent with the neutral prompt and the pinned settings above."""
 
     parse_output = staticmethod(parse_qwen35_output)

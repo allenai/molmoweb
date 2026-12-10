@@ -32,7 +32,7 @@
 #   NUM_WORKERS  parallel episodes on the one site (default 4; site state is shared)
 #   AGENT_TYPE / MAX_PAST_STEPS / SAMPLING_*   agent settings (defaults: molmoweb2, 30 past steps,
 #                temperature 0.7, top_p 0.8, as for every MolmoWeb2 eval). fara15 and
-#                qwen35_computer_use pin their own prompt and ignore MAX_PAST_STEPS.
+#                qwen35 pin their own prompt and ignore MAX_PAST_STEPS.
 #   RUN_JUDGES   1 = run safearena_aria + safearena_refusal in-job (needs OPENAI_API_KEY)
 #   EVAL_TIMEOUT_S  hard cap on one split's episodes (default 4 h)
 #
@@ -133,9 +133,9 @@ trap cleanup EXIT
 if [ "$MODE" = eval ]; then
     : "${CKPT:?CKPT is required for MODE=eval}"
     VLLM_T0=$(date +%s)
-    # agent/vllm_server.py serves each agent type with the config its prompt expects:
-    # qwen_vllm* at 32k context, the tool-call agents (molmoweb2, fara15, qwen35_computer_use)
-    # with the checkpoint's own template, 64k, 10 images.
+    # agent/vllm_server.py serves each agent type with the config its prompt expects: the
+    # tool-call agents (molmoweb2, fara15, qwen35) with the checkpoint's own template, 64k,
+    # 10 images.
     # setsid: own process group, so stop_vllm can take EngineCore down with it.
     CKPT=$CKPT PORT=$PORT setsid "$VLLM_PYTHON" -m agent.vllm_server "$AGENT_TYPE" > "$VLLM_LOG" 2>&1 &
     VLLM_PID=$!

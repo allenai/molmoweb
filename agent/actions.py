@@ -374,7 +374,7 @@ class AxtreeActionOutput(ActionOutput):
 
 
 class SolverAction(BaseModel):
-    """Flat action for the screenshot solver (agent/opus5_solver_agent.py).
+    """Flat action for the GLM-5.3-Flash screenshot agent (agent/glm53_flash_agent.py).
 
     One model with an action_type enum rather than a union of per-action models:
     Anthropic compiles response schemas into a decoding grammar and rejects large ones,

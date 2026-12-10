@@ -1,5 +1,18 @@
+import base64
 from abc import ABC, abstractmethod
+from io import BytesIO
 from typing import Any
+
+import numpy as np
+from PIL import Image
+
+
+def encode_image(image_np: np.ndarray) -> str:
+    """Screenshot -> base64 PNG."""
+    img = Image.fromarray(image_np.astype("uint8")).convert("RGB")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 
 def openai_base_url(url: str | None, default: str) -> str:
