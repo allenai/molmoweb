@@ -108,12 +108,28 @@ python benchmarks/generate_webtailbench_refusals_data.py --tsv WebTailBench-Refu
 | `molmoweb2` | MolmoWeb2 (served by vLLM) | Screenshot | *(none: `--endpoint_or_checkpoint` is the vLLM URL)* |
 | `fara15` | Fara-1.5 (served by `python -m agent.vllm_server fara15`) | Screenshot | *(none)* |
 | `qwen_vllm` / `qwen_vllm_axtree` | Qwen3.5 (served by `python -m agent.vllm_server qwen_vllm`) | Screenshot / accessibility tree | *(none)* |
-| `glm_solver` | GLM-5.3-Flash (any OpenAI-compatible vLLM server) | Screenshot | `SOLVER_BASE_URL` (default `http://localhost:8000/v1`) |
+| `glm_solver` | GLM-5.3-Flash (served by `python -m agent.vllm_server glm_solver`) | Screenshot | *(none)* |
 | `opus5_solver` | Claude (via `SOLVER_MODEL`) | Screenshot | `ANTHROPIC_API_KEY` |
 | `gemini_cua` | `gemini-2.5-computer-use-preview` | Screenshot | `GOOGLE_API_KEY` |
 | `gemini_axtree` | `gemini-3-flash-preview` | Accessibility tree | `GOOGLE_API_KEY` |
 | `gpt_axtree` | `gpt-5` (via `GPT_AXTREE_MODEL` env var) | Accessibility tree | `OPENAI_API_KEY` |
-| `qwen35_computer_use` | Raw Qwen3.5 with a neutral `computer_use` prompt, thinking off (served like `fara15`) | Screenshot | *(none)* |
+| `qwen35_computer_use` | Raw Qwen3.5 with a neutral `computer_use` prompt, thinking off (served by `python -m agent.vllm_server qwen35_computer_use`) | Screenshot | *(none)* |
+| `molmoweb1` | MolmoWeb 1 (served by `python -m agent.molmoweb1_server`, HF transformers) | Screenshot | *(none)* |
+| `openwebrl` | OpenWebRL-4B (served by `python -m agent.openwebrl_vllm_server`) | Screenshot | *(none)* |
+
+Every agent's settings (prompt, sampling, history, viewport) are pinned in its own file to the
+model's official eval setup; `--max_past_steps` and `--sampling_*` only apply to `molmoweb2` and
+`qwen_vllm*`. Start the server, then run with the default endpoint:
+
+| Model | Server | `--agent_type` |
+|-------|--------|----------------|
+| MolmoWeb 2 | `CKPT=allenai/molmoweb2_9B python -m agent.vllm_server molmoweb2` | `molmoweb2` |
+| MolmoWeb 1 | `CKPT=allenai/MolmoWeb-8B python -m agent.molmoweb1_server` | `molmoweb1` |
+| Fara-1.5 | `python -m agent.vllm_server fara15` | `fara15` |
+| Qwen3.5 | `CKPT=Qwen/Qwen3.5-9B python -m agent.vllm_server qwen35_computer_use` | `qwen35_computer_use` |
+| OpenWebRL | `CKPT=OpenWebRL/OpenWebRL-4B python -m agent.openwebrl_vllm_server` | `openwebrl` (set the same `CKPT`) |
+| GLM-5.3-Flash | `python -m agent.vllm_server glm_solver` (8 GPUs, GLM vLLM image) | `glm_solver` |
+| Gemini (axtree) | none, `GOOGLE_API_KEY` | `gemini_axtree` |
 
 ### `molmoweb2`
 

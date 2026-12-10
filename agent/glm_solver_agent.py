@@ -6,27 +6,32 @@ requested through native function calling (one tool per action) rather than a JS
 grammar, the prompt adds loop/budget rules, and the model's key names and empty values are
 repaired before execution.
 
-Env vars: SOLVER_MODEL (served model name), SOLVER_EFFORT (low | high | max),
-SOLVER_N_PAST_IMAGES, SOLVER_MAX_PAST_STEPS, SOLVER_BASE_URL.
+Serve with `python -m agent.vllm_server glm_solver` (needs a vLLM build that has GLM-5.3-Flash,
+e.g. the vllm/vllm-openai:glm53-flash image). All settings are pinned below: the run that
+scored 73.3% on Online-Mind2Web used exactly these.
 """
 import base64
 import json
-import os
 import random
 import re
 import time
 from typing import Any
 
 from agent.actions import SolverAction, SolverActionOutput
-from agent.opus5_solver_agent import (
-    MAX_API_ATTEMPTS, VIEWPORT_HEIGHT, VIEWPORT_WIDTH, Opus5SolverAgent,
-)
+from agent.opus5_solver_agent import MAX_API_ATTEMPTS, Opus5SolverAgent
+from agent.utils import openai_base_url
 
 MAX_TOKENS = 16000
 THOUGHT_MAX_CHARS = 600
 TIMEOUT_S = 900.0
 TEMPERATURE = 1.0
 TOP_P = 0.95
+MODEL = "glm-5.3-flash"          # the server's --served-model-name
+EFFORT = "high"                  # chat_template_kwargs reasoning_effort: low | high | max
+N_PAST_IMAGES = 3
+MAX_PAST_STEPS = 25
+VIEWPORT_WIDTH, VIEWPORT_HEIGHT = 1280, 720
+DEFAULT_ENDPOINT = "http://localhost:8000/v1"
 
 SYSTEM_MESSAGE = """You are a web-browsing agent. You control a real Chrome browser on the live internet and complete tasks for a user.
 
@@ -219,12 +224,11 @@ class NativeToolsBackend:
     need --tool-call-parser glm47 --enable-auto-tool-choice.
     """
 
-    def __init__(self, model: str, effort: str):
+    def __init__(self, model: str, effort: str, endpoint: str = DEFAULT_ENDPOINT):
         from openai import OpenAI
 
         self.model, self.effort = model, effort
-        self.client = OpenAI(base_url=os.environ.get("SOLVER_BASE_URL", "http://localhost:8000/v1"),
-                             api_key="EMPTY", timeout=TIMEOUT_S)
+        self.client = OpenAI(base_url=endpoint, api_key="EMPTY", timeout=TIMEOUT_S)
         self.tool_choice = "required"
 
     def _complete(self, messages: list[dict]):
@@ -271,12 +275,19 @@ class GlmSolverAgent(Opus5SolverAgent):
     """opus5_solver's loop with the GLM backend and prompt. Skips the parent __init__,
     which would build an Anthropic client."""
 
-    def __init__(self, llm_response_format: type = SolverActionOutput):
-        self.model = os.environ.get("SOLVER_MODEL", "glm-5.3-flash")
-        self.effort = os.environ.get("SOLVER_EFFORT", "high")
-        self.n_past_images = int(os.environ.get("SOLVER_N_PAST_IMAGES", "3"))
-        self.max_past_steps = int(os.environ.get("SOLVER_MAX_PAST_STEPS", "25"))
-        self.backend = NativeToolsBackend(self.model, self.effort)
+    VIEWPORT = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+
+    @classmethod
+    def from_eval_args(cls, endpoint=None, llm_response_format=None, **_):
+        return cls(endpoint=openai_base_url(endpoint, "http://localhost:8000"),
+                   llm_response_format=llm_response_format or SolverActionOutput)
+
+    def __init__(self, llm_response_format: type = SolverActionOutput, endpoint: str = DEFAULT_ENDPOINT):
+        self.model = MODEL
+        self.effort = EFFORT
+        self.n_past_images = N_PAST_IMAGES
+        self.max_past_steps = MAX_PAST_STEPS
+        self.backend = NativeToolsBackend(self.model, self.effort, endpoint)
         self.system_message = SYSTEM_MESSAGE.format(
             width=VIEWPORT_WIDTH, height=VIEWPORT_HEIGHT,
             width_max=VIEWPORT_WIDTH - 1, height_max=VIEWPORT_HEIGHT - 1,

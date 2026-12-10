@@ -31,7 +31,7 @@ from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
-from agent.actions import ALL_ACTIONS, BrowserNav, Goto, MouseClick, Scroll, ScrollAt, SendMsgToUser
+from agent.actions import ALL_ACTIONS, BrowserNav, Goto, MouseClick, OpenWebRLToolCalls, Scroll, ScrollAt, SendMsgToUser
 from utils.envs.action_executor import execute_action
 from utils.axtree import extract_axtree, extract_screenshot, MarkingError, EXTRACT_OBS_MAX_TRIES
 
@@ -331,6 +331,14 @@ class BrowserEnv(ABC):
 
     def _execute_with_tab_detection(self, action: ALL_ACTIONS):
         """Execute action, detecting if it opens a new tab."""
+        if isinstance(action, OpenWebRLToolCalls):
+            # Several OpenWebRL tool calls in one step; the executor tracks tabs itself
+            # and reports per-call feedback on the action (utils/envs/openwebrl_executor.py).
+            from utils.envs.openwebrl_executor import execute_openwebrl_tool_calls
+            new_page = execute_openwebrl_tool_calls(self, action)
+            self.last_action_error = ""
+            return new_page if new_page is not self.page else None
+
         might_open_tab = isinstance(action, MouseClick) or (
             isinstance(action, BrowserNav) and action.nav_type == "new_tab"
         )
@@ -550,8 +558,9 @@ class BrowserbaseEnv(BrowserEnv):
         # Now safe to wait for page load
         if FAST_STEP:
             # A scroll never leaves the document and `goto` already waited for
-            # domcontentloaded, so neither needs the navigation grace.
-            may_navigate = not isinstance(action, (Goto, Scroll, ScrollAt))
+            # domcontentloaded, so neither needs the navigation grace. OpenWebRL tool
+            # calls already settled after each call.
+            may_navigate = not isinstance(action, (Goto, Scroll, ScrollAt, OpenWebRLToolCalls))
             # Kept on the env so a slow step can be explained after the fact.
             self.last_settle_report = _settle_until_ready(self.page, may_navigate=may_navigate)
             return self._get_obs()

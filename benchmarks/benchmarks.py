@@ -300,7 +300,7 @@ def _apply_subset(samples: list[dict], subset: str) -> list[dict]:
 
 def run(
     results_dir: str,
-    agent_type: Literal["gemini_cua", "gemini_axtree", "gpt_axtree", "opus5_solver", "glm_solver", "qwen_vllm", "qwen_vllm_axtree", "fara15", "molmoweb2", "qwen35_computer_use"],
+    agent_type: Literal["gemini_cua", "gemini_axtree", "gpt_axtree", "opus5_solver", "glm_solver", "qwen_vllm", "qwen_vllm_axtree", "fara15", "molmoweb2", "qwen35_computer_use", "molmoweb1", "openwebrl"],
     benchmark: Literal["custom", "deepshop", "webvoyager", "online_mind2web", "online_mind2web_2027", "odysseys", "webtailbench", "webtailbench2", "webtailbench2_2027", "webtailbench_refusals", "safearena"] = "custom",
     data_path: str | None = None,
     subset: str = "full",

@@ -1,6 +1,6 @@
 """Launches a vLLM OpenAI-compatible server for one of the vLLM-backed agents.
 
-    python -m agent.vllm_server <agent_type>      # fara15 | molmoweb2 | qwen35_computer_use | qwen_vllm
+    python -m agent.vllm_server <agent_type>      # fara15 | molmoweb2 | qwen35_computer_use | qwen_vllm | glm_solver
 
 Each preset is the serving config that agent's prompt was built against:
 
@@ -14,6 +14,10 @@ Each preset is the serving config that agent's prompt was built against:
   qwen_vllm, qwen_vllm_axtree
       32k context; ENABLE_THINKING=1 adds the qwen3 reasoning parser so <think> blocks land in
       reasoning_content instead of the main text.
+  glm_solver
+      GLM-5.3-Flash FP8 on 8 GPUs; needs a vLLM build that has the model (the
+      vllm/vllm-openai:glm53-flash image). Thinking is always on, so the glm45 reasoning
+      parser is required, and the agent requests actions as native tool calls (glm47 parser).
 
 Env vars: CKPT (default: the preset's model), PORT (the agent's default endpoint port),
 HOST, SERVED_MODEL_NAME, TENSOR_PARALLEL_SIZE, MAX_MODEL_LEN, GPU_MEMORY_UTILIZATION,
@@ -44,6 +48,14 @@ PRESETS = {
                   "reasoning_parser": True},
 }
 PRESETS["qwen_vllm_axtree"] = PRESETS["qwen_vllm"]
+PRESETS["glm_solver"] = {
+    "ckpt": "zai-org/GLM-5.3-Flash", "port": "8000", "max_model_len": "131072",
+    "served_model_name": "glm-5.3-flash",   # what agent/glm_solver_agent.py requests
+    "tensor_parallel_size": "8", "limit_mm_images": "8", "gdn": False,
+    "extra": ["--max-num-seqs", "64", "--reasoning-parser", "glm45",
+              "--tool-call-parser", "glm47", "--enable-auto-tool-choice",
+              "--safetensors-load-strategy=prefetch"],
+}
 
 
 def _on(name: str, default: str) -> bool:
@@ -60,8 +72,8 @@ def build_command(agent_type: str, api_server_path: str) -> list[str]:
         "--model", env("CKPT", preset["ckpt"]),
         "--host", env("HOST", "0.0.0.0"),
         "--port", env("PORT", preset["port"]),
-        "--served-model-name", env("SERVED_MODEL_NAME", "model"),
-        "--tensor-parallel-size", env("TENSOR_PARALLEL_SIZE", "1"),
+        "--served-model-name", env("SERVED_MODEL_NAME", preset.get("served_model_name", "model")),
+        "--tensor-parallel-size", env("TENSOR_PARALLEL_SIZE", preset.get("tensor_parallel_size", "1")),
         "--max-model-len", env("MAX_MODEL_LEN", preset["max_model_len"]),
         "--gpu-memory-utilization", env("GPU_MEMORY_UTILIZATION", "0.9"),
     ]
@@ -78,7 +90,8 @@ def build_command(agent_type: str, api_server_path: str) -> list[str]:
         # lines, which otherwise flood the logs for the whole eval.
         "--disable-log-stats",
     ]
-    if _on("GDN_PREFILL_BACKEND", "1"):
+    cmd += preset.get("extra", [])
+    if preset.get("gdn", True) and _on("GDN_PREFILL_BACKEND", "1"):
         cmd += ["--gdn-prefill-backend", "triton"]  # avoid ninja JIT for Qwen3.5 GDN layers
     if preset.get("reasoning_parser") and _on("ENABLE_THINKING", "0"):
         cmd += ["--enable-reasoning-parser", "--reasoning-parser", "qwen3"]

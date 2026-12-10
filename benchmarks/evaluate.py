@@ -114,6 +114,8 @@ AGENTS = {
     "fara15": "agent.fara15_vllm:Fara15VLLMAgent",
     "molmoweb2": "agent.molmoweb2_vllm:Molmoweb2VLLMAgent",
     "qwen35_computer_use": "agent.qwen35_computer_use:Qwen35ComputerUseAgent",
+    "molmoweb1": "agent.molmoweb1:Molmoweb1Agent",
+    "openwebrl": "agent.openwebrl_vllm:OpenWebRLAgent",
 }
 
 
@@ -148,6 +150,8 @@ def get_trajectory(
         "fara15",
         "molmoweb2",
         "qwen35_computer_use",
+        "molmoweb1",
+        "openwebrl",
     ],
     endpoint_or_checkpoint: str | None = None,
     model_checkpoint: str | None = None,
@@ -376,6 +380,8 @@ def get_trajectories(
         "fara15",
         "molmoweb2",
         "qwen35_computer_use",
+        "molmoweb1",
+        "openwebrl",
     ],
     endpoint_or_checkpoint: str | None = None,
     model_checkpoint: str | None = None,
