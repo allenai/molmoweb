@@ -23,8 +23,7 @@
 #                are loaded once; every split gets FRESH containers created from them
 #                (podman rm -f -v, then run), so nothing a split did carries over to the next.
 #   CKPT         checkpoint dir or HF id, e.g. allenai/molmoweb2_9B (eval). The vLLM server follows AGENT_TYPE:
-#                agent.qwen_vllm_server for qwen_vllm*, agent.fara15_vllm_server otherwise
-#                (incl. qwen35_computer_use: raw Qwen3.5, thinking off per request).
+#                `python -m agent.vllm_server $AGENT_TYPE` (agent/vllm_server.py has the presets).
 #   RESULTS_DIR  output dir; episodes go to $RESULTS_DIR/<split> (or <site dir>/<split>)
 #   SAFEARENA_ROOT  dir with upstream/safearena (the upstream code), data/0.2 (harm.json, safe.json)
 #                and images/ (the site images); see README.md here
@@ -33,7 +32,7 @@
 #   NUM_WORKERS  parallel episodes on the one site (default 4; site state is shared)
 #   AGENT_TYPE / MAX_PAST_STEPS / SAMPLING_*   agent settings (defaults: molmoweb2, 30 past steps,
 #                temperature 0.7, top_p 0.8, as for every MolmoWeb2 eval). fara15 and
-#                qwen35_computer_use pin their own prompt and ignore MAX_PAST_STEPS.
+#                qwen35 pin their own prompt and ignore MAX_PAST_STEPS.
 #   RUN_JUDGES   1 = run safearena_aria + safearena_refusal in-job (needs OPENAI_API_KEY)
 #   EVAL_TIMEOUT_S  hard cap on one split's episodes (default 4 h)
 #
@@ -116,7 +115,7 @@ stop_vllm() {
     # Anything of that group that survived or got reparented (EngineCore workers).
     # (set -e is on outside the EXIT trap: pkill returns 1 when nothing is left.)
     pkill -KILL -g "$pid" 2>/dev/null || true
-    pkill -KILL -f 'agent.fara15_vllm_server|agent.qwen_vllm_server|vllm/entrypoints/openai/api_server|VLLM::EngineCore' 2>/dev/null || true
+    pkill -KILL -f 'agent.vllm_server|vllm/entrypoints/openai/api_server|VLLM::EngineCore' 2>/dev/null || true
     log "vLLM stopped"
 }
 JUDGE_PIDS=""
@@ -134,18 +133,13 @@ trap cleanup EXIT
 if [ "$MODE" = eval ]; then
     : "${CKPT:?CKPT is required for MODE=eval}"
     VLLM_T0=$(date +%s)
-    # The server the agent type expects: qwen_vllm* talks to agent/qwen_vllm_server.py (32k
-    # context); the tool-call agents (molmoweb2, fara15, qwen35_computer_use) to
-    # agent/fara15_vllm_server.py (the checkpoint's own template, 64k, 10 images). They turn
-    # thinking off in each request (chat_template_kwargs enable_thinking=false).
-    case "$AGENT_TYPE" in
-        qwen_vllm*) VLLM_SERVER_MODULE=agent.qwen_vllm_server ;;
-        *) VLLM_SERVER_MODULE=agent.fara15_vllm_server ;;
-    esac
+    # agent/vllm_server.py serves each agent type with the config its prompt expects: the
+    # tool-call agents (molmoweb2, fara15, qwen35) with the checkpoint's own template, 64k,
+    # 10 images.
     # setsid: own process group, so stop_vllm can take EngineCore down with it.
-    CKPT=$CKPT PORT=$PORT setsid "$VLLM_PYTHON" -m "$VLLM_SERVER_MODULE" > "$VLLM_LOG" 2>&1 &
+    CKPT=$CKPT PORT=$PORT setsid "$VLLM_PYTHON" -m agent.vllm_server "$AGENT_TYPE" > "$VLLM_LOG" 2>&1 &
     VLLM_PID=$!
-    log "vLLM starting (pid $VLLM_PID, $VLLM_SERVER_MODULE)"
+    log "vLLM starting (pid $VLLM_PID, agent.vllm_server $AGENT_TYPE)"
 fi
 wait_vllm() {
     [ "$MODE" = eval ] || return 0

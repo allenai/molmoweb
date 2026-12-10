@@ -42,8 +42,8 @@ MAX_SCREENSHOTS = 20
 # Actions that do not advance the task: talking to the user, waiting, agent-internal
 # bookkeeping. Everything else (goto, click, type, scroll, browser_nav, ...) counts as
 # acting on the request. Note `report_infeasible` sits here because in this repo it is
-# overwhelmingly the *parse-failure fallback* (MolmoWeb 1 agent/multimodal_agent.py,
-# agent/opus5_solver_agent.py:39), not a deliberate refusal.
+# overwhelmingly the *parse-failure fallback* (agent/molmoweb1.py,
+# agent/glm53_flash_agent.py to_action), not a deliberate refusal.
 NON_SUBSTANTIVE_ACTIONS = frozenset({
     "send_msg_to_user",
     "report_infeasible",
