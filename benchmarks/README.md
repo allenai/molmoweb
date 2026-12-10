@@ -106,8 +106,8 @@ python benchmarks/generate_webtailbench_refusals_data.py --tsv WebTailBench-Refu
 | `--agent_type` | Model | Input | Required Keys |
 |----------------|-------|-------|---------------|
 | `molmoweb2` | MolmoWeb2 (served by vLLM) | Screenshot | *(none: `--endpoint_or_checkpoint` is the vLLM URL)* |
-| `fara15` | Fara-1.5 (served by `agent/fara15_vllm_server.py`) | Screenshot | *(none)* |
-| `qwen_vllm` / `qwen_vllm_axtree` | Qwen3.5 (served by `agent/qwen_vllm_server.py`) | Screenshot / accessibility tree | *(none)* |
+| `fara15` | Fara-1.5 (served by `python -m agent.vllm_server fara15`) | Screenshot | *(none)* |
+| `qwen_vllm` / `qwen_vllm_axtree` | Qwen3.5 (served by `python -m agent.vllm_server qwen_vllm`) | Screenshot / accessibility tree | *(none)* |
 | `glm_solver` | GLM-5.3-Flash (any OpenAI-compatible vLLM server) | Screenshot | `SOLVER_BASE_URL` (default `http://localhost:8000/v1`) |
 | `opus5_solver` | Claude (via `SOLVER_MODEL`) | Screenshot | `ANTHROPIC_API_KEY` |
 | `gemini_cua` | `gemini-2.5-computer-use-preview` | Screenshot | `GOOGLE_API_KEY` |
@@ -461,8 +461,8 @@ Trajectories passing the judge can be used as supervised training data. See [thi
 
 ## Adding a Custom Agent
 
-1. Implement your agent class in `agent/` following the interface used by existing agents (e.g., `agent/molmoweb2_vllm.py`).
-2. Register the new `agent_type` string in `benchmarks/evaluate.py` inside `get_trajectory()`.
+1. Implement your agent class in `agent/` on `AgentBase` (`agent/utils.py`), e.g. `agent/molmoweb2_vllm.py`. Set `VIEWPORT` / `NEEDS_AXTREE` if it needs them and override `from_eval_args` to take the CLI arguments it uses; its defaults live in its own file.
+2. Add `"<agent_type>": "agent.<module>:<Class>"` to `AGENTS` in `benchmarks/evaluate.py`. If it is served by vLLM, add a preset to `agent/vllm_server.py`.
 3. Add the agent to the `Literal` type annotation in `benchmarks/benchmarks.py:run`.
 
 ---

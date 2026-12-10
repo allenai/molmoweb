@@ -206,6 +206,12 @@ Chefman TurboFry 4-in-1 Air Fryer, 8 qt stainless steel, $79.94, 4.4 stars. Filt
 
 
 class Opus5SolverAgent(AgentBase):
+    VIEWPORT = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+
+    @classmethod
+    def from_eval_args(cls, llm_response_format=None, **_):
+        return cls(llm_response_format=llm_response_format or SolverActionOutput)
+
     def __init__(self, llm_response_format: type = SolverActionOutput):
         self.model = os.environ.get("SOLVER_MODEL", "claude-opus-5")
         self.effort = os.environ.get("SOLVER_EFFORT", "high")

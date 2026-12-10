@@ -12,6 +12,10 @@ agent):
   - assistant turn: thoughts, then one <tool_call> to `computer_use`, coordinates in 0-1000
   - generation prompt ends "<think>\n\n</think>\n\n" (enable_thinking=false)
   - responses capped at 4096 tokens
+  - sampled at temperature 0.7, top_p 0.8
+
+Serve with `python -m agent.vllm_server molmoweb2` (or `vllm serve allenai/molmoweb2_9B
+--max-model-len 65536`).
 """
 
 from __future__ import annotations
@@ -37,7 +41,7 @@ from agent.actions import (
     Scroll,
     SendMsgToUser,
 )
-from agent.utils import AgentBase
+from agent.utils import AgentBase, openai_base_url
 from agent.vllm_base import _encode_image
 
 SYSTEM_MESSAGE = "molmoweb"
@@ -173,9 +177,14 @@ class Molmoweb2VLLMPredictor:
 
 class Molmoweb2VLLMAgent(AgentBase):
     def __init__(self, endpoint: str = "http://localhost:8005/v1", model_name: str | None = None,
-                 temperature: float = 0.0, top_p: float = 1.0):
+                 temperature: float = 0.7, top_p: float = 0.8):
         self.predictor = Molmoweb2VLLMPredictor(endpoint, model_name, temperature, top_p)
         self.reset()
+
+    @classmethod
+    def from_eval_args(cls, endpoint=None, temperature=0.7, top_p=0.8, **_):
+        return cls(endpoint=openai_base_url(endpoint, "http://localhost:8005"),
+                   temperature=temperature, top_p=top_p)
 
     def reset(self):
         # Turns as {"role", "text"}; the screenshot is kept only for the newest user turn.

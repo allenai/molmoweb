@@ -13,8 +13,8 @@ the screenshot, the same action mapper), but
     top_p 0.8;
   - thinking OFF via the checkpoint's own chat template (`enable_thinking: false` in the
     request's chat_template_kwargs; Qwen3.5's template then puts an empty <think></think> in
-    the generation prompt). Served by agent/fara15_vllm_server.py, which applies the
-    checkpoint's template with no override and no reasoning parser.
+    the generation prompt). Served by `python -m agent.vllm_server qwen35_computer_use`, which
+    applies the checkpoint's template with no override and no reasoning parser.
 
 Everything is pinned here rather than taken from CLI flags, so a launcher that does not forward
 a flag cannot fall back to another agent's
@@ -80,6 +80,8 @@ class Qwen35ComputerUseAgent(Fara15VLLMAgent):
     """Fara15VLLMAgent with the neutral prompt and the pinned settings above."""
 
     parse_output = staticmethod(parse_qwen35_output)
+    # Runs at the env's default viewport, not Fara's 1440x900.
+    VIEWPORT = None
 
     def __init__(self, endpoint: str = "http://localhost:8005/v1", model_name: str = "model"):
         super().__init__(

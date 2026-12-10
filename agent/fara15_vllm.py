@@ -2,7 +2,7 @@
 
 Vision-only computer-use agent: it sees the page through screenshots only (no
 axtree / DOM) and emits `<tool_call>` blocks calling a single `computer_use`
-function. Requires a running `fara15_vllm_server.py`.
+function. Requires a running `python -m agent.vllm_server fara15`.
 
 Unlike the other vLLM agents in this repo, Fara is *conversational*: the model
 was trained on a multi-turn chat where each assistant turn is its raw
@@ -62,7 +62,7 @@ from agent.actions import (
     Scroll,
     SendMsgToUser,
 )
-from agent.utils import AgentBase
+from agent.utils import AgentBase, openai_base_url
 from agent.vllm_base import _encode_image
 
 # ---------------------------------------------------------------------------
@@ -529,7 +529,16 @@ class Fara15VLLMPredictor:
 # ---------------------------------------------------------------------------
 
 class Fara15VLLMAgent(AgentBase):
-    """Fara-1.5 browser agent."""
+    """Fara-1.5 browser agent.
+
+    The constructor defaults are stock Fara-1.5 at reference-harness parity: greedy decoding,
+    3 screenshots (2 past + the current one), unbounded text history, aged-out turns dropped.
+    Serve the checkpoint with `python -m agent.vllm_server fara15`.
+    """
+
+    # The reference harness pins 1440x900 in its agent config, its env config and its CLI.
+    # Coordinates are normalised either way, but grounding is calibrated to this resolution.
+    VIEWPORT = (FARA15_VIEWPORT_WIDTH, FARA15_VIEWPORT_HEIGHT)
 
     # (raw response) -> (thoughts, computer_use arguments); a subclass may accept more formats.
     parse_output = staticmethod(parse_fara15_output)
@@ -578,6 +587,11 @@ class Fara15VLLMAgent(AgentBase):
         # matches the reference harness (no newline); our build needs it.
         self.image_text_newline = image_text_newline
         self.reset()
+
+    @classmethod
+    def from_eval_args(cls, endpoint=None, **_):
+        # Pinned to reference-harness parity: --max_past_steps and --sampling_* are ignored.
+        return cls(endpoint=openai_base_url(endpoint, "http://localhost:8005"))
 
     def reset(self):
         self.chat_history: list[dict] = []

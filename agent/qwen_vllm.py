@@ -1,5 +1,5 @@
 """Qwen vLLM web agent. use_image=True for vision (bbox [x1,y1,x2,y2]), False for axtree (bid).
-Requires a running qwen_vllm_server.py."""
+Requires a running `python -m agent.vllm_server qwen_vllm`."""
 
 import json
 import re
@@ -30,6 +30,7 @@ from agent.vllm_base import (
     build_axtree_action,
 )
 from agent.actions import ActionOutput
+from agent.utils import openai_base_url
 
 # ---------------------------------------------------------------------------
 # System messages
@@ -400,6 +401,19 @@ class QwenVLLMAgent(VLLMAgentBase):
             max_past_steps=max_past_steps,
         )
 
+    @classmethod
+    def from_eval_args(cls, endpoint=None, model_checkpoint=None, max_past_steps=3,
+                       temperature=0.7, top_p=0.8, **_):
+        import os
+        return cls(
+            endpoint=openai_base_url(endpoint, "http://localhost:8003"),
+            model_checkpoint=model_checkpoint or os.environ.get("CKPT"),
+            use_image=not cls.NEEDS_AXTREE,
+            temperature=temperature,
+            top_p=top_p,
+            max_past_steps=max_past_steps,
+        )
+
     def _preprocess_output(self, raw: str) -> str:
         return _strip_thinking(raw)
 
@@ -525,3 +539,9 @@ class QwenVLLMAgent(VLLMAgentBase):
         }
         self.past_actions.append(step)
         return raw_text, step
+
+
+class QwenVLLMAxtreeAgent(QwenVLLMAgent):
+    """agent_type=qwen_vllm_axtree: QwenVLLMAgent on the accessibility tree instead of the screenshot."""
+
+    NEEDS_AXTREE = True

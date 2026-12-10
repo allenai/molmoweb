@@ -133,6 +133,12 @@ def get_user_message(
 
 
 class GPTAxtreeAgent(AgentBase):
+    NEEDS_AXTREE = True
+
+    @classmethod
+    def from_eval_args(cls, llm_response_format=None, **_):
+        return cls(llm_response_format=llm_response_format or AxtreeActionOutput)
+
     def __init__(
         self,
         llm_response_format: type[ActionOutput] = AxtreeActionOutput,
