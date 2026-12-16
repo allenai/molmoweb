@@ -10,6 +10,10 @@
   <a href="https://huggingface.co/collections/allenai/molmoweb2-data">Data</a>
 </p>
 
+<p align="center">
+  <img src="assets/molmoweb2_om2w_vs_size.png" alt="Online-Mind2Web success rate vs. model size" width="100%">
+</p>
+
 ---
 
 **MolmoWeb** is an open multimodal web agent built by [Ai2](https://allenai.org). Given a natural-language task,
@@ -48,6 +52,7 @@ and the training data is in [MolmoWeb 2 Data](https://huggingface.co/collections
 
 | Model | Base model | Training |
 |-------|-----------|----------|
+| MolmoWeb2-2B | Qwen3.5-2B | SFT stage 1 + stage 2, then RL |
 | MolmoWeb2-4B | Qwen3.5-4B | SFT stage 1 + stage 2, then RL |
 | MolmoWeb2-9B | Qwen3.5-9B | SFT stage 1 + stage 2, then RL |
 | MolmoWeb2-27B | Qwen3.6-27B | SFT stage 1 + stage 2, then RL |
@@ -59,6 +64,9 @@ The model sees the task, the last 30 steps as text and the current screenshot, a
 
 | Model | WebVoyager | Online-Mind2Web | DeepShop | WebTailBench2 (process / outcome) | Odysseys (rubric avg / perfect) |
 |-------|-----------|-----------------|----------|-----------------------------------|---------------------------------|
+| MolmoWeb2-2B, SFT stage 1 | 64.2 | 38.3 | 22.4 | 21.9 / 6.7 | 25.5 / 3.8 |
+| MolmoWeb2-2B, SFT stage 2 | 63.3 | 37.9 | 43.8 | 23.6 / 9.3 | 18.8 / 4.5 |
+| **MolmoWeb2-2B** (RL) | 68.4 | 45.1 | 40.9 | 30.7 / 16.8 | 21.9 / 6.5 |
 | MolmoWeb2-4B, SFT stage 1 | 76.6 | 50.3 | 36.2 | 28.8 / 14.7 | 41.9 / 13.0 |
 | MolmoWeb2-4B, SFT stage 2 | 83.9 | 52.6 | 51.3 | 42.3 / 21.1 | 46.1 / 19.3 |
 | **MolmoWeb2-4B** (RL) | 89.1 | 60.3 | 62.4 | 55.3 / 34.2 | 55.3 / 30.5 |
@@ -130,7 +138,7 @@ export ANTHROPIC_API_KEY="your-anthropic-api-key"
 ### 1. Serve MolmoWeb 2 with vLLM
 
 ```bash
-vllm serve allenai/molmoweb2_9B --port 8005 --max-model-len 65536    # or allenai/molmoweb2_4B, allenai/molmoweb2_27B
+vllm serve allenai/molmoweb2_9B --port 8005 --max-model-len 65536    # or allenai/molmoweb2_2B, allenai/molmoweb2_4B, allenai/molmoweb2_27B
 ```
 
 vLLM downloads the model from HuggingFace and serves it with the chat template in the repo, which is the one the
