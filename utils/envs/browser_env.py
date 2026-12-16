@@ -194,7 +194,7 @@ def _fit_to_viewport(image: "Image.Image", width: int, height: int) -> "Image.Im
     return image.resize((width, height), Image.LANCZOS)
 
 
-def _take_screenshot(page) -> np.ndarray:
+def _take_screenshot(page, fit: bool = True) -> np.ndarray:
     viewport = page.viewport_size or {}
     try:
         cdp = _CDP_SESSIONS.get(page)
@@ -208,7 +208,7 @@ def _take_screenshot(page) -> np.ndarray:
     image = Image.open(BytesIO(raw)).convert("RGB")
     # The agent reads click coordinates straight off this image, so a screenshot that is
     # not the viewport puts every click out of the page.
-    if viewport:
+    if viewport and fit:
         image = _fit_to_viewport(image, viewport["width"], viewport["height"])
     return np.array(image)
 
@@ -381,8 +381,11 @@ class BrowserEnv(ABC):
         opener.bring_to_front()
         return opener
 
+    # BrowserUseEnv resizes its own captures (see its _get_obs) and needs them unfitted.
+    FIT_SCREENSHOT = True
+
     def _get_obs(self) -> dict[str, Any]:
-        screenshot = _take_screenshot(self.page)
+        screenshot = _take_screenshot(self.page, fit=self.FIT_SCREENSHOT)
 
         obs = {
             "screenshot": screenshot,
@@ -731,6 +734,8 @@ class BrowserbaseEnv(BrowserEnv):
 class BrowserUseEnv(BrowserEnv):
     """Browser environment using Browser Use Cloud (cloud, stealth, residential proxies)."""
 
+    FIT_SCREENSHOT = False  # _get_obs resizes the raw capture, as Peter's harness does
+
     API = "https://api.browser-use.com/api/v4"
 
     def __init__(
@@ -857,7 +862,27 @@ class BrowserUseEnv(BrowserEnv):
         self.page.set_viewport_size(
             {"width": self.viewport_width, "height": self.viewport_height}
         )
-        return super()._get_obs()
+        obs = super()._get_obs()
+        # The viewport is honoured in CSS pixels, but Browser Use hands out sessions with
+        # a device pixel ratio of its own choosing: a 1280x720 viewport comes back as a
+        # 1280x720, 1600x900 or 2560x1440 PNG (1x, 1.25x, 2x) depending on the session.
+        # Same layout, different raster, and a checkpoint trained on 1280x720 screenshots
+        # loses most of its grounding on the upscaled ones -- measured on om2w: 49.2% at
+        # 1x against 5.3% at 1.25x and 3.5% at 2x. Resample back to the viewport so every
+        # session looks like training. Aspect is preserved (all three are 16:9).
+        shot = obs.get("screenshot")
+        if shot is not None:
+            h, w = shot.shape[:2]
+            if (w, h) != (self.viewport_width, self.viewport_height):
+                from PIL import Image as _Image
+                import numpy as _np
+                shot = _np.asarray(
+                    _Image.fromarray(shot).resize(
+                        (self.viewport_width, self.viewport_height), _Image.LANCZOS
+                    )
+                )
+                obs["screenshot"] = shot
+        return obs
 
     def _get_info(self) -> dict[str, Any]:
         if not self.bu_session:
