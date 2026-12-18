@@ -83,6 +83,28 @@ average. Online-Mind2Web is judged with WebJudge and WebTailBench2 with the Univ
 For MolmoWeb2-27B (RL), the Online-Mind2Web and Odysseys scores were judged by the benchmarks' authors for their
 official leaderboards.
 
+#### Community / External 2B Evaluations (Online-Mind2Web)
+
+We also evaluated [WebBrain Compass VLD v6 2B](https://huggingface.co/webbrain-one/webbrain-compass-vld-v6-2b-gguf)
+(trained on LFM3-VL-2B for AXTree + WebBrain compact tools) alongside base `LFM3-VL-2B` under the exact same
+Online-Mind2Web protocol (`browser_use`, 1280x720, `max_steps=100`, `temperature=0.7`, `top_p=0.8`, single run judged
+by WebJudge / GPT-6 Luna, served locally via `llama.cpp`):
+
+| Model | Quant | Mode (`--agent_type`) | Completed | Missing | Online-Mind2Web (All 300) | Accuracy (Completed) |
+|-------|-------|-----------------------|-----------|---------|---------------------------|----------------------|
+| WebBrain Compass VLD v6 2B | Q4_K_M | `compass_v6_native` (AXTree + Vision) | 249/300 | 51 | 1.67% (5/300) | 2.01% |
+| WebBrain Compass VLD v6 2B | BF16 | `compass_v6_native` (AXTree + Vision) | 259/300 | 41 | 1.67% (5/300) | 1.93% |
+| WebBrain Compass VLD v6 2B | Q4_K_M | `compass_v6_vision` (Vision-only) | 300/300 | 0 | 0.00% (0/300) | 0.00% |
+| WebBrain Compass VLD v6 2B | BF16 | `compass_v6_vision` (Vision-only) | 298/300 | 2 | 0.00% (0/300) | 0.00% |
+| LFM3-VL-2B (Base) | Q4_K_M | `compass_v6_native` (AXTree + Vision) | 147/300 | 153 | 0.67% (2/300) | 1.36% |
+| LFM3-VL-2B (Base) | BF16 | `compass_v6_native` (AXTree + Vision) | 134/300 | 166 | 0.00% (0/300) | 0.00% |
+| LFM3-VL-2B (Base) | Q4_K_M | `compass_v6_vision` (Vision-only) | 298/300 | 2 | 0.33% (1/300) | 0.34% |
+| LFM3-VL-2B (Base) | BF16 | `compass_v6_vision` (Vision-only) | 293/300 | 7 | 0.33% (1/300) | 0.34% |
+
+<p align="center">
+  <img src="assets/compass_v6_vs_lfm3_q4_bf16_om2w_vs_size.png" alt="Online-Mind2Web comparison of Compass VLD v6 2B and LFM3-VL-2B against MolmoWeb2 baselines" width="100%">
+</p>
+
 ---
 
 ## Installation
@@ -207,7 +229,8 @@ self-hosted sites), and **custom** tasks. Evaluation has two stages: **run** (th
 agent executes tasks in a browser and logs trajectories) and **judge** (an LLM judge scores each trajectory).
 
 Agents (`--agent_type`): `molmoweb2`, plus the baselines `fara15`, `qwen_vllm` / `qwen_vllm_axtree`,
-`qwen35_computer_use`, `glm_solver`, `opus5_solver`, `gemini_cua`, `gemini_axtree` and `gpt_axtree`.
+`qwen35_computer_use`, `glm_solver`, `opus5_solver`, `gemini_cua`, `gemini_axtree`, `gpt_axtree`,
+`compass_v6_native` and `compass_v6_vision`.
 
 Browser environments (`--env_type`): `simple` (local Chromium), `browser_use` and `browserbase` (hosted browsers;
 add `--proxies true` for a residential proxy), `static` (no browser, for WebTailBench-Refusals), and `safearena`
