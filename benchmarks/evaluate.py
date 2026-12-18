@@ -15,7 +15,7 @@ from typing import Literal
 import fasthtml.common as ft
 from PIL import Image
 
-from agent.actions import ActionOutput, AxtreeActionOutput
+from agent.actions import ActionOutput
 
 from benchmarks.judges.webvoyager_judge import get_verdict
 from benchmarks.judges.utils import OpenaiEngine, encode_image
@@ -101,6 +101,30 @@ def run_trajectory_in_subprocess(kwargs: dict, timeout: float | None) -> str:
         return result
 
 
+# agent_type -> "module:Class". Each agent class carries its own defaults (viewport, axtree,
+# sampling, endpoint); see AgentBase.from_eval_args in agent/utils.py.
+AGENTS = {
+    "gemini_cua": "agent.gemini_cua:GeminiCUAgent",
+    "gemini_axtree": "agent.gemini_axtree_agent:GeminiAxtreeAgent",
+    "glm_5.3_flash_agent": "agent.glm53_flash_agent:Glm53FlashAgent",
+    "fara15": "agent.fara15_vllm:Fara15VLLMAgent",
+    "molmoweb2": "agent.molmoweb2_vllm:Molmoweb2VLLMAgent",
+    "qwen35": "agent.qwen35:Qwen35Agent",
+    "molmoweb1": "agent.molmoweb1:Molmoweb1Agent",
+    "openwebrl": "agent.openwebrl_vllm:OpenWebRLAgent",
+}
+
+
+def agent_class(agent_type: str):
+    """Import the agent class lazily: each pulls in its own SDK (anthropic, genai, ...)."""
+    import importlib
+
+    if agent_type not in AGENTS:
+        raise ValueError(f"Unknown agent type: {agent_type}")
+    module, cls = AGENTS[agent_type].split(":")
+    return getattr(importlib.import_module(module), cls)
+
+
 def redact_sample(sample: dict) -> dict:
     """Sample dicts get printed on failure -- keep cookies out of the logs."""
     if "cookies" not in sample:
@@ -114,14 +138,12 @@ def get_trajectory(
     agent_type: Literal[
         "gemini_cua",
         "gemini_axtree",
-        "gpt_axtree",
-        "opus5_solver",
-        "glm_solver",
-        "qwen_vllm",
-        "qwen_vllm_axtree",
+        "glm_5.3_flash_agent",
         "fara15",
         "molmoweb2",
-        "qwen35_computer_use",
+        "qwen35",
+        "molmoweb1",
+        "openwebrl",
     ],
     endpoint_or_checkpoint: str | None = None,
     model_checkpoint: str | None = None,
@@ -137,30 +159,18 @@ def get_trajectory(
     print(f"Starting task {sample['id']} (env={env_type})")
 
     start_url = sample.get("start_url", "about:blank")
-    need_axtree = agent_type in (
-        "gpt_axtree", "gemini_axtree", "qwen_vllm_axtree",
-    )
+    agent_cls = agent_class(agent_type)
+    need_axtree = agent_cls.NEEDS_AXTREE
     native_polyfill = sample.get("web_name", "").lower() in ("espn", "amazon")
     task_type = sample.get("task_type", "")
     uses_robust_navigation = task_type.startswith("online_mind2web") or task_type.startswith("odysseys")
     cookies = sample.get("cookies", None)
 
-    # Fara-1.5 is trained and evaluated at 1440x900 -- the reference harness pins
-    # that viewport in its agent config, its env config and its CLI -- so it does
-    # not use this repo's 1280x720 default. Coordinates are normalised either
-    # way, but grounding is calibrated to that resolution.
+    # Agents calibrated to a particular resolution (fara15: 1440x900) say so; the rest
+    # run at the env's 1280x720 default.
     viewport = {}
-    if agent_type == "fara15":
-        from agent.fara15_vllm import FARA15_VIEWPORT_HEIGHT, FARA15_VIEWPORT_WIDTH
-        viewport = {
-            "viewport_width": FARA15_VIEWPORT_WIDTH,
-            "viewport_height": FARA15_VIEWPORT_HEIGHT,
-        }
-    elif agent_type in ("opus5_solver", "glm_solver"):
-        # Same reasoning as fara15: 1440x900 is the desktop resolution both the Fara
-        # solver and OpenAI's computer-use guide use, and grounding is calibrated to it.
-        from agent.opus5_solver_agent import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
-        viewport = {"viewport_width": VIEWPORT_WIDTH, "viewport_height": VIEWPORT_HEIGHT}
+    if agent_cls.VIEWPORT is not None:
+        viewport = {"viewport_width": agent_cls.VIEWPORT[0], "viewport_height": agent_cls.VIEWPORT[1]}
 
     # Validate outside the try below: that except turns everything into a silently
     # failed task, which would hide a mistyped --env_type across the whole run.
@@ -227,76 +237,15 @@ def get_trajectory(
         print(f"Error in env creation: {str(e)}")
         return sample["id"]
 
-    if llm_response_format is None:
-        if agent_type in ("gpt_axtree", "gemini_axtree"):
-            llm_response_format = AxtreeActionOutput
-        elif agent_type in ("opus5_solver", "glm_solver"):
-            from agent.actions import SolverActionOutput
-            llm_response_format = SolverActionOutput
-
     try:
-        if agent_type == "gemini_cua":
-            from agent.gemini_cua import GeminiCUAgent
-            agent = GeminiCUAgent()
-        elif agent_type == "gpt_axtree":
-            from agent.gpt_axtree_agent import GPTAxtreeAgent
-            agent = GPTAxtreeAgent(
-                llm_response_format=llm_response_format,
-            )
-        elif agent_type == "gemini_axtree":
-            from agent.gemini_axtree_agent import GeminiAxtreeAgent
-            agent = GeminiAxtreeAgent()
-        elif agent_type == "opus5_solver":
-            from agent.opus5_solver_agent import Opus5SolverAgent
-            agent = Opus5SolverAgent(llm_response_format=llm_response_format)
-        elif agent_type == "glm_solver":
-            from agent.glm_solver_agent import GlmSolverAgent
-            agent = GlmSolverAgent(llm_response_format=llm_response_format)
-        elif agent_type in ("qwen_vllm", "qwen_vllm_axtree"):
-            import os as _os
-            from agent.qwen_vllm import QwenVLLMAgent
-            base = (endpoint_or_checkpoint or "http://localhost:8003").rstrip("/")
-            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
-            ckpt = model_checkpoint or _os.environ.get("CKPT")
-            agent = QwenVLLMAgent(
-                endpoint=endpoint,
-                model_checkpoint=ckpt,
-                use_image=(agent_type == "qwen_vllm"),
-                temperature=sampling_temperature,
-                top_p=sampling_top_p,
-                max_past_steps=max_past_steps,
-            )
-        elif agent_type == "fara15":
-            # Stock Fara-1.5, pinned to reference-harness parity. Greedy on purpose.
-            from agent.fara15_vllm import Fara15VLLMAgent
-            base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
-            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
-            agent = Fara15VLLMAgent(
-                endpoint=endpoint,
-                max_n_images=3,        # 2 past screenshots + the current one
-                max_past_steps=0,      # unbounded text history
-                preserve_aged_text=False,
-                image_text_newline=False,
-            )
-        elif agent_type == "molmoweb2":
-            from agent.molmoweb2_vllm import Molmoweb2VLLMAgent
-            base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
-            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
-            agent = Molmoweb2VLLMAgent(
-                endpoint=endpoint,
-                temperature=sampling_temperature,
-                top_p=sampling_top_p,
-            )
-        elif agent_type == "qwen35_computer_use":
-            # Raw Qwen3.5 with a neutral prompt (no Fara identity, no critical points), thinking
-            # off, and its SafeArena run settings, all pinned in the agent:
-            # --max_past_steps / --sampling_* are deliberately ignored here.
-            from agent.qwen35_computer_use import Qwen35ComputerUseAgent
-            base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
-            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
-            agent = Qwen35ComputerUseAgent(endpoint=endpoint)
-        else:
-            raise ValueError(f"Unknown agent type: {agent_type}")
+        agent = agent_cls.from_eval_args(
+            endpoint=endpoint_or_checkpoint,
+            model_checkpoint=model_checkpoint,
+            max_past_steps=max_past_steps,
+            temperature=sampling_temperature,
+            top_p=sampling_top_p,
+            llm_response_format=llm_response_format,
+        )
     except Exception as e:
         print(f"Error in agent initialization: {str(e)}")
         env.close()
@@ -415,14 +364,12 @@ def get_trajectories(
     agent_type: Literal[
         "gemini_cua",
         "gemini_axtree",
-        "gpt_axtree",
-        "opus5_solver",
-        "glm_solver",
-        "qwen_vllm",
-        "qwen_vllm_axtree",
+        "glm_5.3_flash_agent",
         "fara15",
         "molmoweb2",
-        "qwen35_computer_use",
+        "qwen35",
+        "molmoweb1",
+        "openwebrl",
     ],
     endpoint_or_checkpoint: str | None = None,
     model_checkpoint: str | None = None,
