@@ -92,7 +92,10 @@ def run_trajectory_in_subprocess(kwargs: dict, timeout: float | None) -> str:
     p.join(timeout)
     if p.is_alive():
         p.terminate()
-        p.join()
+        p.join(15)
+        if p.is_alive():
+            p.kill()
+            p.join(5)
         return None
     else:
         result = queue.get()
@@ -122,6 +125,8 @@ def get_trajectory(
         "fara15",
         "molmoweb2",
         "qwen35_computer_use",
+        "compass_v6_native",
+        "compass_v6_vision",
     ],
     endpoint_or_checkpoint: str | None = None,
     model_checkpoint: str | None = None,
@@ -138,7 +143,7 @@ def get_trajectory(
 
     start_url = sample.get("start_url", "about:blank")
     need_axtree = agent_type in (
-        "gpt_axtree", "gemini_axtree", "qwen_vllm_axtree",
+        "gpt_axtree", "gemini_axtree", "qwen_vllm_axtree", "compass_v6_native",
     )
     native_polyfill = sample.get("web_name", "").lower() in ("espn", "amazon")
     task_type = sample.get("task_type", "")
@@ -295,6 +300,24 @@ def get_trajectory(
             base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
             endpoint = f"{base}/v1" if not base.endswith("/v1") else base
             agent = Qwen35ComputerUseAgent(endpoint=endpoint)
+        elif agent_type == "compass_v6_native":
+            from agent.compass_v6_agent import CompassV6NativeAgent
+            base = (endpoint_or_checkpoint or "http://127.0.0.1:8093").rstrip("/")
+            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
+            agent = CompassV6NativeAgent(
+                endpoint=endpoint,
+                temperature=sampling_temperature,
+                top_p=sampling_top_p,
+            )
+        elif agent_type == "compass_v6_vision":
+            from agent.compass_v6_agent import CompassV6VisionAgent
+            base = (endpoint_or_checkpoint or "http://127.0.0.1:8093").rstrip("/")
+            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
+            agent = CompassV6VisionAgent(
+                endpoint=endpoint,
+                temperature=sampling_temperature,
+                top_p=sampling_top_p,
+            )
         else:
             raise ValueError(f"Unknown agent type: {agent_type}")
     except Exception as e:
@@ -423,6 +446,8 @@ def get_trajectories(
         "fara15",
         "molmoweb2",
         "qwen35_computer_use",
+        "compass_v6_native",
+        "compass_v6_vision",
     ],
     endpoint_or_checkpoint: str | None = None,
     model_checkpoint: str | None = None,
