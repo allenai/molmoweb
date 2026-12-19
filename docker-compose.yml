@@ -1,0 +1,77 @@
+services:
+  vllm:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.19.1}
+    command:
+      - ${MODEL:-allenai/molmoweb2_2B}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --max-model-len
+      - "65536"
+      # Avoid a first-request CUDA-kernel compile on hosts without nvcc.
+      - --gdn-prefill-backend
+      - triton
+    ipc: host
+    shm_size: 16gb
+    environment:
+      HF_HOME: /root/.cache/huggingface
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+      - vllm-cache:/root/.cache/vllm
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - http://localhost:8000/health
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 10m
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: .
+      dockerfile: extension/server/Dockerfile
+    command:
+      - --vllm
+      - http://vllm:8000
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8001"
+      - --temperature
+      - ${TEMPERATURE:-0.7}
+      - --top-p
+      - ${TOP_P:-0.8}
+    ports:
+      - "127.0.0.1:${AGENT_PORT:-8001}:8001"
+    depends_on:
+      vllm:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  huggingface-cache:
+  vllm-cache:
