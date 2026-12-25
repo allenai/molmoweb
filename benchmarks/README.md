@@ -114,6 +114,8 @@ python benchmarks/generate_webtailbench_refusals_data.py --tsv WebTailBench-Refu
 | `gemini_axtree` | `gemini-3-flash-preview` | Accessibility tree | `GOOGLE_API_KEY` |
 | `gpt_axtree` | `gpt-5` (via `GPT_AXTREE_MODEL` env var) | Accessibility tree | `OPENAI_API_KEY` |
 | `qwen35_computer_use` | Raw Qwen3.5 with a neutral `computer_use` prompt, thinking off (served like `fara15`) | Screenshot | *(none)* |
+| `compass_v6_native` | WebBrain Compass VLD v6 / LFM3-VL-2B via an OpenAI-compatible server (`llama-server`) | Screenshot + accessibility tree | *(none: `--endpoint_or_checkpoint` is the server URL, default `http://127.0.0.1:8093`)* |
+| `compass_v6_vision` | WebBrain Compass VLD v6 / LFM3-VL-2B in 1280x720 screenshot-only pixel-coordinate mode | Screenshot | *(none)* |
 
 ### `molmoweb2`
 
