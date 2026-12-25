@@ -188,14 +188,14 @@ safety it only visits sites on an allowlist.
   <img src="extension/assets/screenshot.png" alt="The MolmoWeb Chrome extension" width="90%">
 </p>
 
-With the model served by vLLM, start the extension's agent server and load `extension/` in `chrome://extensions`
-(Developer mode → **Load unpacked**):
+For a one-command local server setup, use Docker Compose on a machine with Docker Compose and the NVIDIA Container Toolkit installed. It starts vLLM and the extension agent server together (MolmoWeb2-2B by default):
 
 ```bash
-uv run python extension/server/agent_server.py --vllm http://localhost:8005
+cp .env.example .env       # optional: configure MODEL or HF_TOKEN
+docker compose up --build
 ```
 
-See [extension/README.md](extension/README.md) for installation and usage.
+Then load `extension/` in `chrome://extensions` (Developer mode → **Load unpacked**); it connects to `http://localhost:8001` by default. The Compose setup, model options and manual server setup are documented in [extension/README.md](extension/README.md).
 
 ---
 

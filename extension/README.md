@@ -27,6 +27,28 @@ ssh -N -L 8001:localhost:8001 you@your-gpu-machine
 
 Leave that running, and `http://localhost:8001` on your laptop will reach the server.
 
+## Run both servers with Docker Compose
+
+On a Linux GPU machine with Docker Compose and the NVIDIA Container Toolkit installed, Compose can
+start vLLM and the extension's agent server together. From the repository root:
+
+```bash
+cp .env.example .env          # optional: edit MODEL, HF_TOKEN, or ports
+docker compose up --build
+```
+
+The default is the smaller `allenai/molmoweb2_2B`; change `MODEL` in `.env` to a larger MolmoWeb2
+checkpoint if your GPU has enough memory. The Hugging Face model cache is persisted in a Docker
+volume. The agent server is available at `http://localhost:8001`; verify it with:
+
+```bash
+curl -s http://localhost:8001/health
+```
+
+To stop the servers, press Ctrl+C or run `docker compose down`. `docker compose down -v` also
+removes the model cache. The agent port is bound to localhost by default; do not expose it directly
+to an untrusted network because the server has no authentication.
+
 ## Installing
 
 The extension isn't in the Chrome Web Store, so you load it by hand. It takes a minute.
