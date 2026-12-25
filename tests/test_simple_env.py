@@ -1,18 +1,27 @@
+import importlib
+import sys
 import unittest
 from unittest import mock
-import sys
-
-# Mock external runtime dependencies for test isolation
-sys.modules["playwright"] = mock.MagicMock()
-sys.modules["playwright.sync_api"] = mock.MagicMock()
-sys.modules["agent.actions"] = mock.MagicMock()
-sys.modules["utils.envs.action_executor"] = mock.MagicMock()
-sys.modules["utils.axtree"] = mock.MagicMock()
-
-from utils.envs.browser_env import SimpleEnv
 
 
 class TestSimpleEnvParams(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.dict(
+            sys.modules,
+            {
+                "playwright": mock.MagicMock(),
+                "playwright.sync_api": mock.MagicMock(),
+                "agent.actions": mock.MagicMock(),
+                "utils.envs.action_executor": mock.MagicMock(),
+                "utils.axtree": mock.MagicMock(),
+            },
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        if "utils.envs.browser_env" not in sys.modules:
+            self.addCleanup(sys.modules.pop, "utils.envs.browser_env", None)
+        self.browser_env = importlib.import_module("utils.envs.browser_env")
+
     def test_default_params_preserves_original_behavior(self):
         mock_pw = mock.MagicMock()
         mock_browser = mock.MagicMock()
@@ -23,8 +32,8 @@ class TestSimpleEnvParams(unittest.TestCase):
         mock_browser.new_context.return_value = mock_context
         mock_context.new_page.return_value = mock_page
 
-        with mock.patch("utils.envs.browser_env._start_playwright", return_value=mock_pw):
-            env = SimpleEnv()
+        with mock.patch.object(self.browser_env, "_start_playwright", return_value=mock_pw):
+            env = self.browser_env.SimpleEnv()
             env._launch()
 
         mock_pw.chromium.launch.assert_called_once_with(
@@ -46,8 +55,8 @@ class TestSimpleEnvParams(unittest.TestCase):
         mock_browser.new_context.return_value = mock_context
         mock_context.new_page.return_value = mock_page
 
-        with mock.patch("utils.envs.browser_env._start_playwright", return_value=mock_pw):
-            env = SimpleEnv(
+        with mock.patch.object(self.browser_env, "_start_playwright", return_value=mock_pw):
+            env = self.browser_env.SimpleEnv(
                 locale="en-US",
                 timezone_id="America/New_York",
                 geolocation={"latitude": 40.7128, "longitude": -74.0060},
