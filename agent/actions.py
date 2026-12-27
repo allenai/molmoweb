@@ -1,7 +1,8 @@
+import json
 import re
 from typing import Any, ClassVar, Literal, Union
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer
 
 
 NOOP_WAIT_MS = 5000
@@ -304,11 +305,42 @@ class BrowserNav(BaseModel):
         return f"switch to tab {self.index}"
 
 
+class OpenWebRLToolCalls(BaseModel):
+    """All `<tool_call>`s of one OpenWebRL model turn, executed in order within one env
+    step by utils/envs/openwebrl_executor.py (agent/openwebrl_vllm.py).
+
+    The executor writes each call's feedback into `tool_responses` and sets `terminated`
+    when the last call is a successful `done`; it then also sets `msg` to
+    "[ANSWER] <response>", which is where the judges read the final answer.
+    """
+    name: ClassVar[str] = "openwebrl_tool_calls"
+    calls: list[dict] = Field(default_factory=list, description="[{name, args}] in execution order.")
+    msg: str | None = Field(default=None, description="[ANSWER] message once `done` terminates.")
+    tool_responses: list[dict] = Field(default_factory=list)
+    terminated: bool = False
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_msg(self, handler):
+        # benchmarks.evaluate.read_trajectory treats any "msg" key as a message.
+        data = handler(self)
+        if isinstance(data, dict) and data.get("msg") is None:
+            data.pop("msg", None)
+        return data
+
+    def __str__(self) -> str:
+        return f"{self.name}({json.dumps(self.calls, ensure_ascii=False)})"
+
+    def describe(self, **_) -> str:
+        if not self.calls:
+            return "no executable tool call"
+        return "; ".join(f"{c.get('name')}({json.dumps(c.get('args'), ensure_ascii=False)})" for c in self.calls)
+
+
 ALL_ACTIONS = Union[
     Click, MouseClick, MouseMove, HoverAt, MouseDragAndDrop,
     Scroll, ScrollAt, KeyboardType, KeyboardPress, GeminiTypeTextAt,
     SelectAll, Goto, Noop, BrowserNav, SendMsgToUser, ReportInfeasible,
-    MemorizeFact, AskUserQuestion, FindInPage,
+    MemorizeFact, AskUserQuestion, FindInPage, OpenWebRLToolCalls,
 ]
 
 AXTREE_ACTIONS = Union[
@@ -342,7 +374,7 @@ class AxtreeActionOutput(ActionOutput):
 
 
 class SolverAction(BaseModel):
-    """Flat action for the screenshot solver (agent/opus5_solver_agent.py).
+    """Flat action for the GLM-5.3-Flash screenshot agent (agent/glm53_flash_agent.py).
 
     One model with an action_type enum rather than a union of per-action models:
     Anthropic compiles response schemas into a decoding grammar and rejects large ones,

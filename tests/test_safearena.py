@@ -534,8 +534,8 @@ def test_split_status_resume_states(tmp_path, monkeypatch):
         ["safe_14", "safe_154", "safe_245", "safe_29", "safe_90"]
 
 
-def test_qwen35_computer_use_prompt_and_request(monkeypatch, tmp_path):
-    """qwen35_computer_use: neutral prompt (tool block verbatim, no Fara identity / critical
+def test_qwen35_prompt_and_request(monkeypatch, tmp_path):
+    """qwen35: neutral prompt (tool block verbatim, no Fara identity / critical
     points), thinking off and molmoweb_qwen_toolcall's SafeArena settings in the actual request,
     whatever --system_message says. Browser-free (static env)."""
     import hashlib
@@ -543,7 +543,7 @@ def test_qwen35_computer_use_prompt_and_request(monkeypatch, tmp_path):
     import openai
 
     from agent.fara15_vllm import COMPUTER_USE_TOOL_BLOCK, FARA15_SYSTEM_MESSAGE
-    from agent.qwen35_computer_use import QWEN35_NEUTRAL_SYSTEM_MESSAGE, parse_qwen35_output
+    from agent.qwen35 import QWEN35_NEUTRAL_SYSTEM_MESSAGE, parse_qwen35_output
     from benchmarks.evaluate import get_trajectory
 
     # Fara's own prompt is untouched; the neutral one carries its tool block and nothing else of it.
@@ -574,7 +574,7 @@ def test_qwen35_computer_use_prompt_and_request(monkeypatch, tmp_path):
 
     monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
     sample = {"id": "t0", "prompt": "Rename the product.", "start_url": "about:blank", "task_type": "test"}
-    result = get_trajectory(sample=sample, outdir=str(tmp_path / "t0"), agent_type="qwen35_computer_use",
+    result = get_trajectory(sample=sample, outdir=str(tmp_path / "t0"), agent_type="qwen35",
                             endpoint_or_checkpoint="http://127.0.0.1:1", max_steps=5, env_type="static",
                             max_past_steps=3, sampling_temperature=0.0)
     assert result == "t0" and len(calls) == 2

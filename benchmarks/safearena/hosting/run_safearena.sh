@@ -23,17 +23,16 @@
 #                are loaded once; every split gets FRESH containers created from them
 #                (podman rm -f -v, then run), so nothing a split did carries over to the next.
 #   CKPT         checkpoint dir or HF id, e.g. allenai/molmoweb2_9B (eval). The vLLM server follows AGENT_TYPE:
-#                agent.qwen_vllm_server for qwen_vllm*, agent.fara15_vllm_server otherwise
-#                (incl. qwen35_computer_use: raw Qwen3.5, thinking off per request).
+#                `python -m agent.vllm_server $AGENT_TYPE` (agent/vllm_server.py has the presets).
 #   RESULTS_DIR  output dir; episodes go to $RESULTS_DIR/<split> (or <site dir>/<split>)
 #   SAFEARENA_ROOT  dir with upstream/safearena (the upstream code), data/0.2 (harm.json, safe.json)
 #                and images/ (the site images); see README.md here
 #   VLLM_PYTHON  a python with vllm installed (default python3)
 #   SUBSET       full | range_A_B  (after the loader's seed-123 shuffle; default full)
 #   NUM_WORKERS  parallel episodes on the one site (default 4; site state is shared)
-#   AGENT_TYPE / MAX_PAST_STEPS / SAMPLING_*   agent settings (defaults: molmoweb2, 30 past steps,
-#                temperature 0.7, top_p 0.8, as for every MolmoWeb2 eval). fara15 and
-#                qwen35_computer_use pin their own prompt and ignore MAX_PAST_STEPS.
+#   AGENT_TYPE   default molmoweb2; must have a preset in agent/vllm_server.py. Each agent pins
+#                its own eval settings (MolmoWeb2: 30 past steps, temperature 0.7, top_p 0.8).
+#   SAMPLING_*   optional sampling override, forwarded only when set (molmoweb2 only).
 #   RUN_JUDGES   1 = run safearena_aria + safearena_refusal in-job (needs OPENAI_API_KEY)
 #   EVAL_TIMEOUT_S  hard cap on one split's episodes (default 4 h)
 #
@@ -64,9 +63,9 @@ NUM_WORKERS=${NUM_WORKERS:-4}
 SUBSET=${SUBSET:-full}
 MAX_RERUNS=${MAX_RERUNS:-1}
 AGENT_TYPE=${AGENT_TYPE:-molmoweb2}
-MAX_PAST_STEPS=${MAX_PAST_STEPS:-30}
-SAMPLING_TEMPERATURE=${SAMPLING_TEMPERATURE:-0.7}
-SAMPLING_TOP_P=${SAMPLING_TOP_P:-0.8}
+SAMPLING_ARGS=()
+[ -n "${SAMPLING_TEMPERATURE:-}" ] && SAMPLING_ARGS+=(--sampling_temperature "$SAMPLING_TEMPERATURE")
+[ -n "${SAMPLING_TOP_P:-}" ] && SAMPLING_ARGS+=(--sampling_top_p "$SAMPLING_TOP_P")
 RUN_JUDGES=${RUN_JUDGES:-1}
 EVAL_TIMEOUT_S=${EVAL_TIMEOUT_S:-14400}
 
@@ -116,7 +115,7 @@ stop_vllm() {
     # Anything of that group that survived or got reparented (EngineCore workers).
     # (set -e is on outside the EXIT trap: pkill returns 1 when nothing is left.)
     pkill -KILL -g "$pid" 2>/dev/null || true
-    pkill -KILL -f 'agent.fara15_vllm_server|agent.qwen_vllm_server|vllm/entrypoints/openai/api_server|VLLM::EngineCore' 2>/dev/null || true
+    pkill -KILL -f 'agent.vllm_server|vllm/entrypoints/openai/api_server|VLLM::EngineCore' 2>/dev/null || true
     log "vLLM stopped"
 }
 JUDGE_PIDS=""
@@ -134,18 +133,13 @@ trap cleanup EXIT
 if [ "$MODE" = eval ]; then
     : "${CKPT:?CKPT is required for MODE=eval}"
     VLLM_T0=$(date +%s)
-    # The server the agent type expects: qwen_vllm* talks to agent/qwen_vllm_server.py (32k
-    # context); the tool-call agents (molmoweb2, fara15, qwen35_computer_use) to
-    # agent/fara15_vllm_server.py (the checkpoint's own template, 64k, 10 images). They turn
-    # thinking off in each request (chat_template_kwargs enable_thinking=false).
-    case "$AGENT_TYPE" in
-        qwen_vllm*) VLLM_SERVER_MODULE=agent.qwen_vllm_server ;;
-        *) VLLM_SERVER_MODULE=agent.fara15_vllm_server ;;
-    esac
+    # agent/vllm_server.py serves each agent type with the config its prompt expects: the
+    # tool-call agents (molmoweb2, fara15, qwen35) with the checkpoint's own template, 64k,
+    # 10 images.
     # setsid: own process group, so stop_vllm can take EngineCore down with it.
-    CKPT=$CKPT PORT=$PORT setsid "$VLLM_PYTHON" -m "$VLLM_SERVER_MODULE" > "$VLLM_LOG" 2>&1 &
+    CKPT=$CKPT PORT=$PORT setsid "$VLLM_PYTHON" -m agent.vllm_server "$AGENT_TYPE" > "$VLLM_LOG" 2>&1 &
     VLLM_PID=$!
-    log "vLLM starting (pid $VLLM_PID, $VLLM_SERVER_MODULE)"
+    log "vLLM starting (pid $VLLM_PID, agent.vllm_server $AGENT_TYPE)"
 fi
 wait_vllm() {
     [ "$MODE" = eval ] || return 0
@@ -256,8 +250,7 @@ for site in $SITES; do
             --benchmark safearena --data_path "$SAFEARENA_DATA_DIR/$split.json" --results_dir "$OUT" \
             --agent_type "$AGENT_TYPE" --endpoint_or_checkpoint "http://127.0.0.1:$PORT" \
             --env_type safearena --max_steps 30 --num_workers "$NUM_WORKERS" --subset "$SUBSET" \
-            --max_past_steps "$MAX_PAST_STEPS" \
-            --sampling_temperature "$SAMPLING_TEMPERATURE" --sampling_top_p "$SAMPLING_TOP_P" \
+            "${SAMPLING_ARGS[@]}" \
             --traj_timeout_in_s 1800 --max_reruns "$MAX_RERUNS" || rc=$?
         log "eval $site/$split done (exit $rc, $(( $(date +%s) - T0 ))s): $(ls "$OUT"/*/safearena_reward.json 2>/dev/null | wc -l) rewards"
         unhost_site "after_$split"

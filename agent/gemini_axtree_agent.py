@@ -230,6 +230,8 @@ def get_user_message(
 
 
 class GeminiAxtreeAgent(AgentBase):
+    NEEDS_AXTREE = True
+
     def __init__(
         self,
         model: str = "gemini-3-flash-preview",
