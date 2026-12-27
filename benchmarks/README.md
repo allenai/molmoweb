@@ -107,7 +107,7 @@ python benchmarks/generate_webtailbench_refusals_data.py --tsv WebTailBench-Refu
 |----------------|-------|-------|---------------|
 | `molmoweb2` | MolmoWeb2 (served by vLLM) | Screenshot | *(none: `--endpoint_or_checkpoint` is the vLLM URL)* |
 | `fara15` | Fara-1.5 (served by `python -m agent.vllm_server fara15`) | Screenshot | *(none)* |
-| `glm_5.3_flash_agent` | GLM-5.3-Flash (served by `python -m agent.vllm_server glm_5.3_flash_agent`) | Screenshot | *(none)* |
+| `glm53_flash` | GLM-5.3-Flash (served by `python -m agent.vllm_server glm53_flash`) | Screenshot | *(none)* |
 | `gemini_cua` | `gemini-2.5-computer-use-preview` | Screenshot | `GOOGLE_API_KEY` |
 | `gemini_axtree` | `gemini-3-flash-preview` | Accessibility tree | `GOOGLE_API_KEY` |
 | `qwen35` | Raw Qwen3.5 with a neutral `computer_use` prompt, thinking off (served by `python -m agent.vllm_server qwen35`) | Screenshot | *(none)* |
@@ -124,7 +124,7 @@ model's official eval setup; `--sampling_*` only applies to `molmoweb2`. Start t
 | Fara-1.5 | `python -m agent.vllm_server fara15` | `fara15` |
 | Qwen3.5 | `CKPT=Qwen/Qwen3.5-9B python -m agent.vllm_server qwen35` | `qwen35` |
 | OpenWebRL | `CKPT=OpenWebRL/OpenWebRL-4B python -m agent.openwebrl_vllm_server` | `openwebrl` (set the same `CKPT`) |
-| GLM-5.3-Flash | `python -m agent.vllm_server glm_5.3_flash_agent` (8 GPUs, GLM vLLM image) | `glm_5.3_flash_agent` |
+| GLM-5.3-Flash | `python -m agent.vllm_server glm53_flash` (8 GPUs, GLM vLLM image) | `glm53_flash` |
 | Gemini (axtree) | none, `GOOGLE_API_KEY` | `gemini_axtree` |
 
 ### `molmoweb2`
@@ -221,7 +221,7 @@ Sessions are stopped explicitly when the task ends, so they do not bill to their
 
 ## Running Evaluations
 
-For `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl` and `glm_5.3_flash_agent`, start the model server before the run (see [Quick Start](../README.md#quick-start)). API-based agents (`gemini_cua`, `gemini_axtree`) don't need a local server.
+For `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl` and `glm53_flash`, start the model server before the run (see [Quick Start](../README.md#quick-start)). API-based agents (`gemini_cua`, `gemini_axtree`) don't need a local server.
 
 ### MolmoWeb2 on WebVoyager (simple env)
 
@@ -486,7 +486,7 @@ uv run python -m benchmarks.benchmarks run [OPTIONS]
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
 | `results_dir` | `str` | *(required)* | Output directory for trajectory logs. |
-| `agent_type` | `str` | *(required)* | Agent: `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm_5.3_flash_agent`, `gemini_cua`, `gemini_axtree`. |
+| `agent_type` | `str` | *(required)* | Agent: `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm53_flash`, `gemini_cua`, `gemini_axtree`. |
 | `benchmark` | `str` | `"custom"` | Benchmark: `custom`, `deepshop`, `webvoyager`, `online_mind2web`, `odysseys`, `webtailbench`, `webtailbench2`, `webtailbench_refusals`. |
 | `data_path` | `str` | `None` | Override the default data file for the benchmark. Required for `custom`. |
 | `endpoint_or_checkpoint` | `str` | `None` | URL of the model server for the self-hosted agents (each has a default). |
@@ -496,10 +496,10 @@ uv run python -m benchmarks.benchmarks run [OPTIONS]
 | `env_type` | `str` | `"simple"` | `simple` (local Chromium), `browser_use`, `browserbase` (cloud), `static` (no browser: a frozen blank page, actions recorded but not executed -- for WebTailBench-Refusals), or `safearena` (local Chromium on the self-hosted SafeArena sites; set automatically by `--benchmark safearena`). |
 | `traj_timeout_in_s` | `float` | `1800` | Per-task wall-clock timeout in seconds. |
 | `step_timeout_in_s` | `float` | `120` | Per-step timeout in seconds. |
-| `max_past_steps` | `int` | `10` | Unused: every agent pins its own history window (MolmoWeb2: 30). |
+| `max_past_steps` | `int` | `None` | Unused: every agent pins its own history window (MolmoWeb2: 30); setting it prints a warning. |
 | `proxies` | `bool` | `False` | Residential proxy for `browserbase` / `browser_use`. |
-| `sampling_temperature` | `float` | `0.7` | Sampling temperature (`molmoweb2`). |
-| `sampling_top_p` | `float` | `0.8` | Top-p (`molmoweb2`). |
+| `sampling_temperature` | `float` | `None` | Sampling temperature (`molmoweb2` only; default 0.7). Other agents warn and ignore it. |
+| `sampling_top_p` | `float` | `None` | Top-p (`molmoweb2` only; default 0.8). Other agents warn and ignore it. |
 | `seed` | `int` | `123` | Random seed for task shuffling. |
 | `subset` | `str` | `"full"` | Run a slice: `range_<start>_<end>` (e.g. `range_0_50`). |
 

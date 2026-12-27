@@ -1,6 +1,6 @@
 """Launches a vLLM OpenAI-compatible server for one of the vLLM-backed agents.
 
-    python -m agent.vllm_server <agent_type>      # fara15 | molmoweb2 | qwen35 | glm_5.3_flash_agent
+    python -m agent.vllm_server <agent_type>      # fara15 | molmoweb2 | qwen35 | glm53_flash
 
 Each preset is the serving config that agent's prompt was built against:
 
@@ -11,7 +11,7 @@ Each preset is the serving config that agent's prompt was built against:
       text, then the <tool_call>; molmoweb2 and qwen35 turn thinking off per
       request (chat_template_kwargs enable_thinking=false). Passing --chat-template or a
       reasoning parser would change the prompt the model was trained against.
-  glm_5.3_flash_agent
+  glm53_flash
       GLM-5.3-Flash FP8 on 8 GPUs; needs a vLLM build that has the model (the
       vllm/vllm-openai:glm53-flash image). Thinking is always on, so the glm45 reasoning
       parser is required, and the agent requests actions as native tool calls (glm47 parser).
@@ -42,7 +42,7 @@ PRESETS = {
     "molmoweb2": {**_TOOL_CALL, "ckpt": "allenai/molmoweb2_9B"},
     "qwen35": {**_TOOL_CALL, "ckpt": "Qwen/Qwen3.5-9B"},
 }
-PRESETS["glm_5.3_flash_agent"] = {
+PRESETS["glm53_flash"] = {
     "ckpt": "zai-org/GLM-5.3-Flash", "port": "8000", "max_model_len": "131072",
     "served_model_name": "glm-5.3-flash",   # what agent/glm53_flash_agent.py requests
     "tensor_parallel_size": "8", "limit_mm_images": "8", "gdn": False,

@@ -1,4 +1,4 @@
-"""GLM-5.3-Flash screenshot agent (agent_type `glm_5.3_flash_agent`).
+"""GLM-5.3-Flash screenshot agent (agent_type `glm53_flash`).
 
 Observation is a screenshot plus the URL; actions are pixel coordinates; history follows
 molmoweb's `# PREVIOUS STEPS` rendering. The model is a self-hosted GLM-5.3-Flash behind a
@@ -7,7 +7,7 @@ requested through native function calling (one tool per action) rather than a JS
 grammar, the prompt adds loop/budget rules, and the model's key names and empty values are
 repaired before execution.
 
-Serve with `python -m agent.vllm_server glm_5.3_flash_agent` (needs a vLLM build that has GLM-5.3-Flash,
+Serve with `python -m agent.vllm_server glm53_flash` (needs a vLLM build that has GLM-5.3-Flash,
 e.g. the vllm/vllm-openai:glm53-flash image). All settings are pinned below: the run that
 scored 73.3% on Online-Mind2Web used exactly these.
 """
@@ -374,7 +374,7 @@ class Glm53FlashAgent(AgentBase):
             width=VIEWPORT_WIDTH, height=VIEWPORT_HEIGHT,
             width_max=VIEWPORT_WIDTH - 1, height_max=VIEWPORT_HEIGHT - 1,
         )
-        print(f"🤖 glm_5.3_flash_agent: {self.model}/effort={self.effort}")
+        print(f"🤖 glm53_flash: {self.model}/effort={self.effort}")
         self.reset()
 
     def reset(self):

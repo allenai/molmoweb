@@ -6,7 +6,7 @@ from agent import vllm_server
 from benchmarks.evaluate import AGENTS, agent_class
 
 # Agents whose SDK is part of the base install.
-LOCAL = ["fara15", "molmoweb2", "qwen35", "glm_5.3_flash_agent"]
+LOCAL = ["fara15", "molmoweb2", "qwen35", "glm53_flash"]
 
 
 def test_every_vllm_agent_has_a_server_preset():
@@ -24,7 +24,7 @@ def test_unknown_agent_type():
     ("molmoweb2", None, False),
     ("molmoweb1", None, False),
     ("openwebrl", (1280, 1000), False),
-    ("glm_5.3_flash_agent", (1280, 720), False),
+    ("glm53_flash", (1280, 720), False),
     ("gemini_axtree", None, True),
 ])
 def test_env_requirements(agent_type, viewport, axtree):
@@ -76,10 +76,10 @@ def test_molmoweb1_is_pinned():
 
 
 def test_glm_is_pinned():
-    agent = agent_class("glm_5.3_flash_agent").from_eval_args(endpoint="http://h:9", max_past_steps=3)
+    agent = agent_class("glm53_flash").from_eval_args(endpoint="http://h:9", max_past_steps=3)
     assert str(agent.backend.client.base_url) == "http://h:9/v1/"
     assert (agent.model, agent.effort, agent.n_past_images, agent.max_past_steps) == ("glm-5.3-flash", "high", 3, 25)
-    flags = vllm_server.build_command("glm_5.3_flash_agent", "x")
+    flags = vllm_server.build_command("glm53_flash", "x")
     assert flags[flags.index("--served-model-name") + 1] == agent.model
     assert flags[flags.index("--tensor-parallel-size") + 1] == "8"
     assert "glm45" in flags and "glm47" in flags and "--gdn-prefill-backend" not in flags
@@ -91,3 +91,34 @@ def test_openwebrl_defaults():
     agent = openwebrl_vllm.OpenWebRLAgent(tokenizer=object())
     assert agent.predictor.url == "http://localhost:8006/generate"
     assert agent.predictor.sampling_params == openwebrl_vllm.OFFICIAL_SAMPLING
+
+
+def test_openwebrl_retry_does_not_rerun_executed_calls(monkeypatch):
+    """Episode._env_step retries a failed env.step with the same action object."""
+    from types import SimpleNamespace
+
+    from agent.actions import OpenWebRLToolCalls
+    from utils.envs.openwebrl_executor import OpenWebRLExecutor
+
+    ran = []
+    monkeypatch.setattr(OpenWebRLExecutor, "execute_single_action",
+                        lambda self, call: ran.append(call["name"]) or (True, f"ok {call['name']}"))
+    env = SimpleNamespace(context=SimpleNamespace(pages=[]), page=object(), viewport_width=1280, viewport_height=1000)
+    action = OpenWebRLToolCalls(calls=[{"name": "click", "args": {}}, {"name": "done", "args": {"response": "42"}}])
+    action.tool_responses.append({"tool_name": "click", "tool_response": "ok click"})  # ran before a failure
+
+    OpenWebRLExecutor(env).run(action)
+    OpenWebRLExecutor(env).run(action)  # a second retry
+    assert ran == ["done"]
+    assert [r["tool_name"] for r in action.tool_responses] == ["click", "done"]
+    assert action.terminated and action.msg == "[ANSWER] 42"
+
+
+def test_eval_kwargs_drops_and_warns_about_pinned_settings(capsys):
+    from benchmarks.evaluate import eval_kwargs
+
+    args = dict(endpoint="http://h:1", max_past_steps=3, temperature=0.0, top_p=None)
+    assert eval_kwargs(agent_class("molmoweb2"), warn=True, **args) == {"endpoint": "http://h:1", "temperature": 0.0}
+    assert "ignoring: max_past_steps" in capsys.readouterr().out
+    assert eval_kwargs(agent_class("fara15"), warn=True, **args) == {"endpoint": "http://h:1"}
+    assert "ignoring: max_past_steps, temperature" in capsys.readouterr().out

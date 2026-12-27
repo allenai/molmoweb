@@ -106,13 +106,29 @@ def run_trajectory_in_subprocess(kwargs: dict, timeout: float | None) -> str:
 AGENTS = {
     "gemini_cua": "agent.gemini_cua:GeminiCUAgent",
     "gemini_axtree": "agent.gemini_axtree_agent:GeminiAxtreeAgent",
-    "glm_5.3_flash_agent": "agent.glm53_flash_agent:Glm53FlashAgent",
+    "glm53_flash": "agent.glm53_flash_agent:Glm53FlashAgent",
     "fara15": "agent.fara15_vllm:Fara15VLLMAgent",
     "molmoweb2": "agent.molmoweb2_vllm:Molmoweb2VLLMAgent",
     "qwen35": "agent.qwen35:Qwen35Agent",
     "molmoweb1": "agent.molmoweb1:Molmoweb1Agent",
     "openwebrl": "agent.openwebrl_vllm:OpenWebRLAgent",
 }
+
+
+def eval_kwargs(agent_cls, warn: bool = False, **args) -> dict:
+    """The CLI arguments that were set (not None) and that `agent_cls.from_eval_args` takes.
+
+    Agents pin their own settings, so a set argument the agent does not take is dropped;
+    with `warn`, say so instead of silently running with the agent's own value.
+    """
+    import inspect
+
+    takes = inspect.signature(agent_cls.from_eval_args).parameters
+    kwargs = {k: v for k, v in args.items() if v is not None and k in takes}
+    ignored = sorted(k for k, v in args.items() if v is not None and k not in takes)
+    if warn and ignored:
+        print(f"⚠️  {agent_cls.__name__} pins its own settings; ignoring: {', '.join(ignored)}")
+    return kwargs
 
 
 def agent_class(agent_type: str):
@@ -138,7 +154,7 @@ def get_trajectory(
     agent_type: Literal[
         "gemini_cua",
         "gemini_axtree",
-        "glm_5.3_flash_agent",
+        "glm53_flash",
         "fara15",
         "molmoweb2",
         "qwen35",
@@ -151,9 +167,9 @@ def get_trajectory(
     step_timeout_in_s: float = 120,
     llm_response_format: type[ActionOutput] = None,
     env_type: Literal["browserbase", "browser_use", "simple", "static", "safearena"] = "simple",
-    max_past_steps: int = 3,
-    sampling_temperature: float = 0.7,
-    sampling_top_p: float = 0.8,
+    max_past_steps: int | None = None,  # None: the agent's own value (most agents pin theirs)
+    sampling_temperature: float | None = None,
+    sampling_top_p: float | None = None,
     proxies: bool = False,
 ):
     print(f"Starting task {sample['id']} (env={env_type})")
@@ -238,14 +254,15 @@ def get_trajectory(
         return sample["id"]
 
     try:
-        agent = agent_cls.from_eval_args(
+        agent = agent_cls.from_eval_args(**eval_kwargs(
+            agent_cls,
             endpoint=endpoint_or_checkpoint,
             model_checkpoint=model_checkpoint,
             max_past_steps=max_past_steps,
             temperature=sampling_temperature,
             top_p=sampling_top_p,
             llm_response_format=llm_response_format,
-        )
+        ))
     except Exception as e:
         print(f"Error in agent initialization: {str(e)}")
         env.close()
@@ -364,7 +381,7 @@ def get_trajectories(
     agent_type: Literal[
         "gemini_cua",
         "gemini_axtree",
-        "glm_5.3_flash_agent",
+        "glm53_flash",
         "fara15",
         "molmoweb2",
         "qwen35",
@@ -379,15 +396,22 @@ def get_trajectories(
     llm_response_format: type[ActionOutput] = None,
     max_steps: int = 100,
     env_type: Literal["browserbase", "browser_use", "simple", "static", "safearena"] = "simple",
-    max_past_steps: int = 3,
-    sampling_temperature: float = 0.7,
-    sampling_top_p: float = 0.8,
+    max_past_steps: int | None = None,  # None: the agent's own value (most agents pin theirs)
+    sampling_temperature: float | None = None,
+    sampling_top_p: float | None = None,
     proxies: bool = False,
     min_remaining_to_rerun: int = DEFAULT_MIN_REMAINING_TO_RERUN,
     max_reruns: int = DEFAULT_MAX_RERUNS,
     _rerun_count: int = 0,
 ):
     os.makedirs(results_dir, exist_ok=True)
+    if _rerun_count == 0:
+        eval_kwargs(
+            agent_class(agent_type), warn=True,
+            endpoint=endpoint_or_checkpoint, model_checkpoint=model_checkpoint,
+            max_past_steps=max_past_steps, temperature=sampling_temperature,
+            top_p=sampling_top_p, llm_response_format=llm_response_format,
+        )
 
     # Orphans from a previous run hold concurrency slots and would 429 this one. Opt out
     # with BROWSER_USE_CLEANUP=0 when two jobs share the API key.

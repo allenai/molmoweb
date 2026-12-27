@@ -20,7 +20,8 @@ Run (the molmoweb eval venv has transformers 5.x and torch; no pytest in it):
 Rendered prompts were also checked identical under transformers 4.57.1 (the version in
 OpenWebRL's eval image).
 
-Env overrides: OPENWEBRL_ROOT, OPENWEBRL_CKPT, OPENWEBRL_PARITY_DEPS (a dir holding
+Env: OPENWEBRL_ROOT and OPENWEBRL_PARITY_DEPS (required), OPENWEBRL_CKPT (default
+OpenWebRL/OpenWebRL-4B). OPENWEBRL_PARITY_DEPS is a dir holding
 loguru/orjson/partial_json_parser and `sglang_src/sglang/srt/{function_call,environ.py,
 entrypoints/openai/protocol.py}` extracted from the sglang==0.5.6.post2 wheel).
 """
@@ -42,17 +43,19 @@ import numpy as np
 from PIL import Image
 
 REPO = Path(__file__).resolve().parents[1]
-OPENWEBRL_ROOT = os.environ.get("OPENWEBRL_ROOT", "/weka/oe-training-default/new_peters/OpenWebRL")
-CKPT = os.environ.get("OPENWEBRL_CKPT", "/weka/oe-training-default/new_peters/models/OpenWebRL/OpenWebRL-4B")
-DEPS = os.environ.get("OPENWEBRL_PARITY_DEPS", "/weka/oe-training-default/new_peters/cache/openwebrl_parity_deps")
+OPENWEBRL_ROOT = os.environ.get("OPENWEBRL_ROOT", "")
+CKPT = os.environ.get("OPENWEBRL_CKPT", "OpenWebRL/OpenWebRL-4B")
+DEPS = os.environ.get("OPENWEBRL_PARITY_DEPS", "")
 
 if __name__ != "__main__":
     import importlib.util
 
     import pytest
 
-    if not (Path(OPENWEBRL_ROOT) / "openwebrl").is_dir() or importlib.util.find_spec("torch") is None:
-        pytest.skip("needs an OpenWebRL checkout (OPENWEBRL_ROOT) and torch", allow_module_level=True)
+    if (not OPENWEBRL_ROOT or not (Path(OPENWEBRL_ROOT) / "openwebrl").is_dir() or not DEPS
+            or importlib.util.find_spec("torch") is None):
+        pytest.skip("needs an OpenWebRL checkout (OPENWEBRL_ROOT), OPENWEBRL_PARITY_DEPS and torch",
+                    allow_module_level=True)
 
 GOAL = "Find a compact digital camera on Amazon with at least 10x zoom, rated 4+ stars, priced $100-$300."
 START_URL = "https://www.amazon.com/?language=en_US&currency=USD"

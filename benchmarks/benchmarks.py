@@ -18,7 +18,7 @@ from typing import Literal
 # Suppress all Python warnings for cleaner benchmark logs.
 warnings.filterwarnings("ignore")
 
-from agent.actions import ActionOutput, AxtreeActionOutput
+from agent.actions import ActionOutput
 from benchmarks.safearena import load_safearena
 
 try:
@@ -300,7 +300,7 @@ def _apply_subset(samples: list[dict], subset: str) -> list[dict]:
 
 def run(
     results_dir: str,
-    agent_type: Literal["gemini_cua", "gemini_axtree", "glm_5.3_flash_agent", "fara15", "molmoweb2", "qwen35", "molmoweb1", "openwebrl"],
+    agent_type: Literal["gemini_cua", "gemini_axtree", "glm53_flash", "fara15", "molmoweb2", "qwen35", "molmoweb1", "openwebrl"],
     benchmark: Literal["custom", "deepshop", "webvoyager", "online_mind2web", "online_mind2web_2027", "odysseys", "webtailbench", "webtailbench2", "webtailbench2_2027", "webtailbench_refusals", "safearena"] = "custom",
     data_path: str | None = None,
     subset: str = "full",
@@ -313,19 +313,15 @@ def run(
     env_type: Literal["browserbase", "browser_use", "simple", "static", "safearena"] | None = None,
     llm_response_format: ActionOutput = None,
     seed: int = 123,
-    max_past_steps: int = 10,
-    sampling_temperature: float = 0.7,
-    sampling_top_p: float = 0.8,
+    max_past_steps: int | None = None,  # None: the agent's own value; agents that pin theirs warn and ignore it
+    sampling_temperature: float | None = None,
+    sampling_top_p: float | None = None,
     proxies: bool = False,
     max_reruns: int = None,
 ):
     # Fire leaves lowercase --proxies true/false as a string, and any string is truthy.
     if isinstance(proxies, str):
         proxies = proxies.lower() == "true"
-
-    if llm_response_format is None:
-        if agent_type == "gemini_axtree":
-            llm_response_format = AxtreeActionOutput
 
     cfg = BENCHMARK_DEFAULTS[benchmark]
     if max_steps is None:

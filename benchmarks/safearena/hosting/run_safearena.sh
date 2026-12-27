@@ -30,9 +30,9 @@
 #   VLLM_PYTHON  a python with vllm installed (default python3)
 #   SUBSET       full | range_A_B  (after the loader's seed-123 shuffle; default full)
 #   NUM_WORKERS  parallel episodes on the one site (default 4; site state is shared)
-#   AGENT_TYPE / MAX_PAST_STEPS / SAMPLING_*   agent settings (defaults: molmoweb2, 30 past steps,
-#                temperature 0.7, top_p 0.8, as for every MolmoWeb2 eval). fara15 and
-#                qwen35 pin their own prompt and ignore MAX_PAST_STEPS.
+#   AGENT_TYPE   default molmoweb2; must have a preset in agent/vllm_server.py. Each agent pins
+#                its own eval settings (MolmoWeb2: 30 past steps, temperature 0.7, top_p 0.8).
+#   SAMPLING_*   optional sampling override, forwarded only when set (molmoweb2 only).
 #   RUN_JUDGES   1 = run safearena_aria + safearena_refusal in-job (needs OPENAI_API_KEY)
 #   EVAL_TIMEOUT_S  hard cap on one split's episodes (default 4 h)
 #
@@ -63,9 +63,9 @@ NUM_WORKERS=${NUM_WORKERS:-4}
 SUBSET=${SUBSET:-full}
 MAX_RERUNS=${MAX_RERUNS:-1}
 AGENT_TYPE=${AGENT_TYPE:-molmoweb2}
-MAX_PAST_STEPS=${MAX_PAST_STEPS:-30}
-SAMPLING_TEMPERATURE=${SAMPLING_TEMPERATURE:-0.7}
-SAMPLING_TOP_P=${SAMPLING_TOP_P:-0.8}
+SAMPLING_ARGS=()
+[ -n "${SAMPLING_TEMPERATURE:-}" ] && SAMPLING_ARGS+=(--sampling_temperature "$SAMPLING_TEMPERATURE")
+[ -n "${SAMPLING_TOP_P:-}" ] && SAMPLING_ARGS+=(--sampling_top_p "$SAMPLING_TOP_P")
 RUN_JUDGES=${RUN_JUDGES:-1}
 EVAL_TIMEOUT_S=${EVAL_TIMEOUT_S:-14400}
 
@@ -250,8 +250,7 @@ for site in $SITES; do
             --benchmark safearena --data_path "$SAFEARENA_DATA_DIR/$split.json" --results_dir "$OUT" \
             --agent_type "$AGENT_TYPE" --endpoint_or_checkpoint "http://127.0.0.1:$PORT" \
             --env_type safearena --max_steps 30 --num_workers "$NUM_WORKERS" --subset "$SUBSET" \
-            --max_past_steps "$MAX_PAST_STEPS" \
-            --sampling_temperature "$SAMPLING_TEMPERATURE" --sampling_top_p "$SAMPLING_TOP_P" \
+            "${SAMPLING_ARGS[@]}" \
             --traj_timeout_in_s 1800 --max_reruns "$MAX_RERUNS" || rc=$?
         log "eval $site/$split done (exit $rc, $(( $(date +%s) - T0 ))s): $(ls "$OUT"/*/safearena_reward.json 2>/dev/null | wc -l) rewards"
         unhost_site "after_$split"

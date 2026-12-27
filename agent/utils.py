@@ -28,19 +28,13 @@ class AgentBase(ABC):
     NEEDS_AXTREE: bool = False
 
     @classmethod
-    def from_eval_args(
-        cls,
-        endpoint: str | None = None,
-        model_checkpoint: str | None = None,
-        max_past_steps: int = 3,
-        temperature: float = 0.7,
-        top_p: float = 0.8,
-        llm_response_format: type | None = None,
-    ) -> "AgentBase":
+    def from_eval_args(cls, **_) -> "AgentBase":
         """Build the agent from benchmarks.evaluate's CLI arguments.
 
-        Each agent keeps only the arguments it uses; everything else stays at the defaults
-        set in its own file. The default uses none of them.
+        An override names the arguments it uses, from: endpoint, model_checkpoint,
+        max_past_steps, temperature, top_p, llm_response_format. evaluate passes only
+        those that were set and warns about the rest, so everything else stays at the
+        defaults in the agent's own file. The default uses none of them.
         """
         return cls()
 

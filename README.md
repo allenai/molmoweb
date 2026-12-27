@@ -195,7 +195,7 @@ See [extension/README.md](extension/README.md) for installation and usage.
 self-hosted sites), and **custom** tasks. Evaluation has two stages: **run** (the
 agent executes tasks in a browser and logs trajectories) and **judge** (an LLM judge scores each trajectory).
 
-Agents (`--agent_type`): `molmoweb2`, plus the baselines `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm_5.3_flash_agent`, `gemini_cua` and `gemini_axtree`.
+Agents (`--agent_type`): `molmoweb2`, plus the baselines `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm53_flash`, `gemini_cua` and `gemini_axtree`.
 
 Browser environments (`--env_type`): `simple` (local Chromium), `browser_use` and `browserbase` (hosted browsers;
 add `--proxies true` for a residential proxy), `static` (no browser, for WebTailBench-Refusals), and `safearena`

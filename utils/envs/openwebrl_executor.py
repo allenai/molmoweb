@@ -310,20 +310,19 @@ class OpenWebRLExecutor:
 
     def run(self, action) -> Any:
         """WebEnv.step: execute every call, record (tool_name, tool_response); `terminated`
-        is decided by the LAST call only."""
-        terminated = False
-        responses = []
-        for call in action.calls:
+        is decided by the LAST call only.
+
+        Resumes after the calls that already have a response: Episode._env_step retries a
+        failed env.step, and re-running the batch would repeat clicks and typing."""
+        for call in action.calls[len(action.tool_responses):]:
             before = list(self.context.pages)
             flag, msg = self.execute_single_action(call)
             self._flush_dialogs()
             self._adopt_new_pages(before)
             self._captcha_wait()
-            responses.append({"tool_name": call.get("name"), "tool_response": msg})
-            terminated = True if (call.get("name") == "done" and flag) else False
-        action.tool_responses = responses
-        action.terminated = terminated
-        if terminated:
+            action.tool_responses.append({"tool_name": call.get("name"), "tool_response": msg})
+            action.terminated = call.get("name") == "done" and flag
+        if action.terminated:
             args = action.calls[-1].get("args") or {}
             action.msg = f"[ANSWER] {args.get('response', '')}"
         return self.page
