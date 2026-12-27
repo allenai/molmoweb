@@ -3,6 +3,8 @@ import sys
 import unittest
 from unittest import mock
 
+import numpy, PIL.Image  # noqa: F401  preload C extensions so the sys.modules patch below never reloads them
+
 
 class TestSimpleEnvParams(unittest.TestCase):
     def setUp(self):
