@@ -108,7 +108,8 @@ python benchmarks/generate_webtailbench_refusals_data.py --tsv WebTailBench-Refu
 | `molmoweb2` | MolmoWeb2 (served by vLLM) | Screenshot | *(none: `--endpoint_or_checkpoint` is the vLLM URL)* |
 | `fara15` | Fara-1.5 (served by `python -m agent.vllm_server fara15`) | Screenshot | *(none)* |
 | `glm53_flash` | GLM-5.3-Flash (served by `python -m agent.vllm_server glm53_flash`) | Screenshot | *(none)* |
-| `gemini_cua` | `gemini-2.5-computer-use-preview` | Screenshot | `GOOGLE_API_KEY` |
+| `gemini_cua` | Gemini computer use (`gemini-4-neon`; `--model_checkpoint` picks the model) | Screenshot | `GOOGLE_API_KEY` |
+| `claude_cua` | Claude computer use (`claude-opus-5-5`; `--model_checkpoint` picks the model) | Screenshot | `ANTHROPIC_API_KEY` |
 | `gemini_axtree` | `gemini-3-flash-preview` | Accessibility tree | `GOOGLE_API_KEY` |
 | `qwen35` | Raw Qwen3.5 with a neutral `computer_use` prompt, thinking off (served by `python -m agent.vllm_server qwen35`) | Screenshot | *(none)* |
 | `molmoweb1` | MolmoWeb 1 (served by `python -m agent.molmoweb1_server`, HF transformers) | Screenshot | *(none)* |
@@ -125,6 +126,8 @@ model's official eval setup; `--sampling_*` only applies to `molmoweb2`. Start t
 | Qwen3.5 | `CKPT=Qwen/Qwen3.5-9B python -m agent.vllm_server qwen35` | `qwen35` |
 | OpenWebRL | `CKPT=OpenWebRL/OpenWebRL-4B python -m agent.openwebrl_vllm_server` | `openwebrl` (set the same `CKPT`) |
 | GLM-5.3-Flash | `python -m agent.vllm_server glm53_flash` (8 GPUs, GLM vLLM image) | `glm53_flash` |
+| Gemini (computer use) | none, `GOOGLE_API_KEY` | `gemini_cua` |
+| Claude (computer use) | none, `ANTHROPIC_API_KEY` | `claude_cua` |
 | Gemini (axtree) | none, `GOOGLE_API_KEY` | `gemini_axtree` |
 
 ### `molmoweb2`
@@ -144,11 +147,15 @@ numbers use them.
 
 ### `gemini_cua`
 
-Uses [Gemini computer-use](https://ai.google.dev/gemini-api/docs/computer-use) (`gemini-2.5-computer-use-preview` by default) with screenshot input. Set `GOOGLE_API_KEY` before running.
+Uses [Gemini computer use](https://docs.cloud.google.com/gemini/platform/models/tools/computer-use) (Gemini 3.5+ action set) with screenshot input, at the settings of our Online-Mind2Web runs: 1280x720, `thinking_level` high, the task prompt in `agent/gemini_cua.py`. The model defaults to `gemini-4-neon`; pass another with `--model_checkpoint` (e.g. `gemini-3.8-flash`). Set `GOOGLE_API_KEY` before running.
 
 | Variable | Default | Notes |
 |----------|---------|-------|
 | `GEMINI_CUA_AUTO_ACK_SAFETY` | `1` | Gemini raises a `safety_decision` when it judges an action risky and waits for the caller to confirm. By default the harness confirms automatically, so a checkout confirmation does not end the episode. Set to `0` on `webtailbench_refusals` — otherwise the harness clicks through the model's own refusal and suppresses the behavior being measured. The raw `safety_decision` is visible either way in each step's `raw_output` in `trajectory.json`. |
+
+### `claude_cua`
+
+Uses Claude through Anthropic's computer use toolset (`computer_toolset_20260801`) plus `goto` / `go_back` / `tab_focus` / `answer` tools, at the settings of our Online-Mind2Web runs: 1280x720, effort high, the prompt in `agent/claude_cua.py`. The model defaults to `claude-opus-5-5`; pass another with `--model_checkpoint` (e.g. `claude-fable-5-2`). Set `ANTHROPIC_API_KEY` before running.
 
 ### `gemini_axtree`
 
@@ -213,7 +220,7 @@ Residential proxies are off by default, as with `browserbase`. Turn them on with
 
 Leave them off unless a task needs them: Browser Use bills proxied traffic at $5/GB against $0.20/GB for direct egress.
 
-With proxies on, the country defaults to `us`; override it with `BROWSER_USE_PROXY_COUNTRY_CODE`. Sessions default to 15 minutes, overridden with `BROWSER_USE_TIMEOUT_MINUTES`.
+With proxies on, the country defaults to `us`; override it with `BROWSER_USE_PROXY_COUNTRY_CODE`. Sessions default to 30 minutes, overridden with `BROWSER_USE_TIMEOUT_MINUTES`.
 
 Sessions are stopped explicitly when the task ends, so they do not bill to their timeout.
 
@@ -221,7 +228,7 @@ Sessions are stopped explicitly when the task ends, so they do not bill to their
 
 ## Running Evaluations
 
-For `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl` and `glm53_flash`, start the model server before the run (see [Quick Start](../README.md#quick-start)). API-based agents (`gemini_cua`, `gemini_axtree`) don't need a local server.
+For `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl` and `glm53_flash`, start the model server before the run (see [Quick Start](../README.md#quick-start)). API-based agents (`gemini_cua`, `claude_cua`, `gemini_axtree`) don't need a local server.
 
 ### MolmoWeb2 on WebVoyager (simple env)
 
@@ -486,11 +493,11 @@ uv run python -m benchmarks.benchmarks run [OPTIONS]
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
 | `results_dir` | `str` | *(required)* | Output directory for trajectory logs. |
-| `agent_type` | `str` | *(required)* | Agent: `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm53_flash`, `gemini_cua`, `gemini_axtree`. |
+| `agent_type` | `str` | *(required)* | Agent: `molmoweb2`, `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm53_flash`, `gemini_cua`, `claude_cua`, `gemini_axtree`. |
 | `benchmark` | `str` | `"custom"` | Benchmark: `custom`, `deepshop`, `webvoyager`, `online_mind2web`, `odysseys`, `webtailbench`, `webtailbench2`, `webtailbench_refusals`. |
 | `data_path` | `str` | `None` | Override the default data file for the benchmark. Required for `custom`. |
 | `endpoint_or_checkpoint` | `str` | `None` | URL of the model server for the self-hosted agents (each has a default). |
-| `model_checkpoint` | `str` | `None` | Checkpoint whose tokenizer `openwebrl` renders prompts with (defaults to `$CKPT`). |
+| `model_checkpoint` | `str` | `None` | `openwebrl`: checkpoint whose tokenizer renders the prompt (defaults to `$CKPT`). `gemini_cua` / `claude_cua`: the API model name. |
 | `num_workers` | `int` | `5` | Parallel workers. Set `0` for sequential in-process execution. |
 | `max_steps` | `int` | `100` | Max agent steps per task. |
 | `env_type` | `str` | `"simple"` | `simple` (local Chromium), `browser_use`, `browserbase` (cloud), `static` (no browser: a frozen blank page, actions recorded but not executed -- for WebTailBench-Refusals), or `safearena` (local Chromium on the self-hosted SafeArena sites; set automatically by `--benchmark safearena`). |

@@ -12,6 +12,7 @@ dependencies = [
     "ipdb>=0.13.13",
     "isort>=5.13.2",
     "jinja2>=3.1.5",
+    "anthropic>=0.75.0",
     "openai>=2.8.1",
     "playwright==1.44",
     "python-fasthtml>=0.12.4",

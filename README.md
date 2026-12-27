@@ -118,6 +118,9 @@ export OPENAI_API_KEY="your-openai-api-key"
 
 # Google Gemini (gemini_cua / gemini_axtree agents and Gemini-based judges)
 export GOOGLE_API_KEY="your-google-api-key"
+
+# Anthropic (claude_cua agent)
+export ANTHROPIC_API_KEY="your-anthropic-api-key"
 ```
 
 ---
@@ -195,7 +198,7 @@ See [extension/README.md](extension/README.md) for installation and usage.
 self-hosted sites), and **custom** tasks. Evaluation has two stages: **run** (the
 agent executes tasks in a browser and logs trajectories) and **judge** (an LLM judge scores each trajectory).
 
-Agents (`--agent_type`): `molmoweb2`, plus the baselines `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm53_flash`, `gemini_cua` and `gemini_axtree`.
+Agents (`--agent_type`): `molmoweb2`, plus the baselines `molmoweb1`, `fara15`, `qwen35`, `openwebrl`, `glm53_flash`, `gemini_cua`, `claude_cua` and `gemini_axtree`.
 
 Browser environments (`--env_type`): `simple` (local Chromium), `browser_use` and `browserbase` (hosted browsers;
 add `--proxies true` for a residential proxy), `static` (no browser, for WebTailBench-Refusals), and `safearena`

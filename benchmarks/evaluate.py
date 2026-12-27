@@ -105,6 +105,7 @@ def run_trajectory_in_subprocess(kwargs: dict, timeout: float | None) -> str:
 # sampling, endpoint); see AgentBase.from_eval_args in agent/utils.py.
 AGENTS = {
     "gemini_cua": "agent.gemini_cua:GeminiCUAgent",
+    "claude_cua": "agent.claude_cua:ClaudeCUAAgent",
     "gemini_axtree": "agent.gemini_axtree_agent:GeminiAxtreeAgent",
     "glm53_flash": "agent.glm53_flash_agent:Glm53FlashAgent",
     "fara15": "agent.fara15_vllm:Fara15VLLMAgent",
@@ -153,6 +154,7 @@ def get_trajectory(
     outdir: str,
     agent_type: Literal[
         "gemini_cua",
+        "claude_cua",
         "gemini_axtree",
         "glm53_flash",
         "fara15",
@@ -380,6 +382,7 @@ def get_trajectories(
     results_dir: str,  # where to save results for this eval run
     agent_type: Literal[
         "gemini_cua",
+        "claude_cua",
         "gemini_axtree",
         "glm53_flash",
         "fara15",

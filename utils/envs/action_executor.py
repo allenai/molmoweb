@@ -18,7 +18,9 @@ from agent.actions import (
     HoverAt,
     KeyboardPress,
     KeyboardType,
+    KeyToggle,
     MemorizeFact,
+    MouseButton,
     MouseClick,
     MouseDragAndDrop,
     MouseMove,
@@ -53,6 +55,15 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
 
         if isinstance(action, MouseMove):
             page.mouse.move(action.x, action.y)
+            return True, ""
+
+        if isinstance(action, MouseButton):
+            page.mouse.move(action.x, action.y)
+            (page.mouse.down if action.event == "down" else page.mouse.up)()
+            return True, ""
+
+        if isinstance(action, KeyToggle):
+            (page.keyboard.down if action.event == "down" else page.keyboard.up)(action.key)
             return True, ""
 
         if isinstance(action, HoverAt):
@@ -99,6 +110,8 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
         if isinstance(action, BrowserNav):
             if action.nav_type == "go_back":
                 page.go_back(timeout=30000)
+            elif action.nav_type == "go_forward":
+                page.go_forward(timeout=30000)
             elif action.nav_type == "new_tab":
                 page.context.new_page()
             elif action.nav_type == "tab_focus":

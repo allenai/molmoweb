@@ -287,7 +287,7 @@ class ReportInfeasible(BaseModel):
 
 class BrowserNav(BaseModel):
     name: ClassVar[str] = "browser_nav"
-    nav_type: Literal["go_back", "new_tab", "tab_focus"] = Field(
+    nav_type: Literal["go_back", "go_forward", "new_tab", "tab_focus"] = Field(
         description="Browser navigation type."
     )
     index: int = Field(description="Tab index for tab_focus, -1 otherwise.")
@@ -300,9 +300,38 @@ class BrowserNav(BaseModel):
     def describe(self, **_) -> str:
         if self.nav_type == "go_back":
             return "go back to previous page"
+        elif self.nav_type == "go_forward":
+            return "go forward to next page"
         elif self.nav_type == "new_tab":
             return "open a new blank tab"
         return f"switch to tab {self.index}"
+
+
+class MouseButton(BaseModel):
+    """Press or release the left mouse button at a point and keep it that way (Gemini mouse_down/mouse_up)."""
+    name: ClassVar[str] = "mouse_button"
+    x: float = Field(description="X pixel coordinate.")
+    y: float = Field(description="Y pixel coordinate.")
+    event: Literal["down", "up"] = Field(description="Press or release.")
+
+    def __str__(self) -> str:
+        return f"mouse_{self.event}(x={self.x!r}, y={self.y!r})"
+
+    def describe(self, **_) -> str:
+        return f"mouse {self.event} at (x={self.x}, y={self.y})"
+
+
+class KeyToggle(BaseModel):
+    """Press or release a key and keep it that way (Gemini key_down/key_up)."""
+    name: ClassVar[str] = "key_toggle"
+    key: str = Field(description="Playwright key name.")
+    event: Literal["down", "up"] = Field(description="Press or release.")
+
+    def __str__(self) -> str:
+        return f"key_{self.event}(key={self.key!r})"
+
+    def describe(self, **_) -> str:
+        return f"key {self.event} {self.key}"
 
 
 class OpenWebRLToolCalls(BaseModel):
@@ -340,7 +369,7 @@ ALL_ACTIONS = Union[
     Click, MouseClick, MouseMove, HoverAt, MouseDragAndDrop,
     Scroll, ScrollAt, KeyboardType, KeyboardPress, GeminiTypeTextAt,
     SelectAll, Goto, Noop, BrowserNav, SendMsgToUser, ReportInfeasible,
-    MemorizeFact, AskUserQuestion, FindInPage, OpenWebRLToolCalls,
+    MemorizeFact, AskUserQuestion, FindInPage, MouseButton, KeyToggle, OpenWebRLToolCalls,
 ]
 
 AXTREE_ACTIONS = Union[

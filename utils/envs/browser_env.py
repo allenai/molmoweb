@@ -19,6 +19,7 @@ import asyncio
 import base64
 import logging
 import os
+import tempfile
 import time
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ from weakref import WeakKeyDictionary
 
 import numpy as np
 from PIL import Image
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
@@ -188,6 +190,13 @@ def _fit_to_viewport(image: "Image.Image", width: int, height: int) -> "Image.Im
     # A retina session renders the same viewport at devicePixelRatio scale.
     if width and height and w % width == 0 and h % height == 0 and w // width == h // height:
         return image.resize((width, height), Image.LANCZOS)
+    # Browser Use sessions (Dec 2026) capture the 1280x720 viewport at 1600x900 while
+    # window.devicePixelRatio still reads 1.0. The capture is the whole viewport scaled,
+    # so cropping it would show the agent a zoomed top-left corner and every click would
+    # land at 1/1.25 of where it aimed. Any capture with the viewport's aspect ratio is
+    # therefore a scaled viewport: resize it.
+    if width and height and w > width and abs(w / width - h / height) < 0.01:
+        return image.resize((width, height), Image.LANCZOS)
     # A screen larger than the one we asked for: the viewport is its top-left corner.
     if w >= width and h >= height:
         return image.crop((0, 0, width, height))
@@ -209,8 +218,39 @@ def _take_screenshot(page) -> np.ndarray:
     # The agent reads click coordinates straight off this image, so a screenshot that is
     # not the viewport puts every click out of the page.
     if viewport:
+        if image.size != (viewport["width"], viewport["height"]):
+            print(f"📐 screenshot {image.size} for viewport {viewport['width']}x{viewport['height']}")
         image = _fit_to_viewport(image, viewport["width"], viewport["height"])
     return np.array(image)
+
+
+BU_STAGGER_S = float(os.environ.get("BU_SESSION_STAGGER_S", "3"))
+
+
+def _bu_stagger() -> None:
+    """Space Browser Use session creation across all worker processes on this machine.
+
+    When 30-48 workers create sessions in the same second, most of those sessions come up
+    dead: the page sits on about:blank and the first navigation raises TargetClosedError
+    (2026-12-11: 48/49 WebVoyager and 31/300 om2w episodes lost in the first minute, none
+    after). A shared lock file holds the last creation time.
+    """
+    import fcntl
+    path = os.path.join(tempfile.gettempdir(), "bu_session_stagger.lock")
+    with open(path, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            f.seek(0)
+            last = float(f.read().strip() or 0)
+            wait = last + BU_STAGGER_S - time.time()
+            if wait > 0:
+                time.sleep(wait)
+            f.seek(0)
+            f.truncate()
+            f.write(str(time.time()))
+            f.flush()
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
 
 
 class BrowserEnv(ABC):
@@ -353,8 +393,16 @@ class BrowserEnv(ABC):
                     new_page.wait_for_load_state("domcontentloaded", timeout=5000)
                 except Exception:
                     pass
-                new_page.bring_to_front()
+                # A link that downloads a file opens a tab that closes right away: stay put.
+                if new_page.is_closed():
+                    new_page = None
+                else:
+                    new_page.bring_to_front()
             except PlaywrightTimeoutError:
+                new_page = None
+            except PlaywrightError as e:
+                if "closed" not in str(e).lower():
+                    raise
                 new_page = None
         else:
             if isinstance(action, BrowserNav) and action.nav_type == "go_back" and self._history_length() <= 1:
@@ -548,6 +596,13 @@ class BrowserbaseEnv(BrowserEnv):
         new_page = self._execute_with_tab_detection(action)
         if new_page:
             self.page = new_page
+        # A link that downloads a file opens a tab that closes right away; stay on an open tab
+        # instead of stepping on the closed one (TargetClosedError on every later call).
+        if self.page.is_closed():
+            open_pages = [p for p in self.context.pages if not p.is_closed()]
+            if open_pages:
+                self.page = open_pages[-1]
+                self.page.bring_to_front()
 
         # Wait for CAPTCHA solving to complete BEFORE any CDP/load-state
         # operations. The CAPTCHA is triggered by the action above, so we must
@@ -782,7 +837,7 @@ class BrowserUseEnv(BrowserEnv):
         self.session_timeout_minutes = (
             session_timeout_minutes
             if session_timeout_minutes is not None
-            else int(os.getenv("BROWSER_USE_TIMEOUT_MINUTES", "15"))
+            else int(os.getenv("BROWSER_USE_TIMEOUT_MINUTES", "30"))
         )
         self.bu_session = None
 
@@ -826,6 +881,7 @@ class BrowserUseEnv(BrowserEnv):
         # the session: only the explicit POST returns a session id, and without that id
         # close() cannot stop the browser. Browser Use bills a session until its timeout
         # expires -- dropping the CDP connection does not stop it.
+        _bu_stagger()
         self.bu_session = self._api(
             "POST",
             "/browsers",
@@ -863,6 +919,12 @@ class BrowserUseEnv(BrowserEnv):
         # agent onto them, so re-fit whichever page is active before screenshotting.
         # A context "page" listener cannot do this: calling the sync Playwright API
         # from inside an event handler deadlocks.
+        # The active tab can close under us (a page that calls window.close(), a link
+        # that only downloads a file): carry on in the last open tab instead of crashing.
+        if self.page.is_closed():
+            open_pages = [p for p in self.context.pages if not p.is_closed()]
+            self.page = open_pages[-1] if open_pages else self.context.new_page()
+            self.page.bring_to_front()
         self.page.set_viewport_size(
             {"width": self.viewport_width, "height": self.viewport_height}
         )

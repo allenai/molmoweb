@@ -2,6 +2,11 @@ import pytest
 
 from utils.envs import browser_env
 
+
+@pytest.fixture(autouse=True)
+def _no_session_stagger(monkeypatch):
+    monkeypatch.setattr(browser_env, "BU_STAGGER_S", 0.0)
+
 SESSION = {
     "id": "bu-session-123",
     "cdpUrl": "https://bu-session-123.cdp.browser-use.com",
@@ -15,6 +20,9 @@ class _FakePage:
 
     def set_viewport_size(self, size):
         self.viewport = size
+
+    def is_closed(self):
+        return False
 
 
 class _FakeContext:

@@ -26,6 +26,8 @@ def test_unknown_agent_type():
     ("openwebrl", (1280, 1000), False),
     ("glm53_flash", (1280, 720), False),
     ("gemini_axtree", None, True),
+    ("gemini_cua", (1280, 720), False),
+    ("claude_cua", (1280, 720), False),
 ])
 def test_env_requirements(agent_type, viewport, axtree):
     cls = agent_class(agent_type)
@@ -122,3 +124,54 @@ def test_eval_kwargs_drops_and_warns_about_pinned_settings(capsys):
     assert "ignoring: max_past_steps" in capsys.readouterr().out
     assert eval_kwargs(agent_class("fara15"), warn=True, **args) == {"endpoint": "http://h:1"}
     assert "ignoring: max_past_steps, temperature" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("module,sha", [
+    # The prompts of our Online-Mind2Web CUA runs (agent/claude_cua.py, agent/gemini_cua.py).
+    ("claude_cua", "0751da466d2fbea2"),
+    ("gemini_cua", "e07a265567d49aa8"),
+])
+def test_cua_prompts_are_pinned(module, sha):
+    import hashlib
+    import importlib
+
+    prompt = importlib.import_module(f"agent.{module}").SYSTEM_MESSAGE
+    assert hashlib.sha256(prompt.encode()).hexdigest()[:16] == sha
+
+
+def test_cua_model_comes_from_model_checkpoint(monkeypatch):
+    from benchmarks.evaluate import eval_kwargs
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setenv("GOOGLE_API_KEY", "x")
+    for agent_type, default in (("claude_cua", "claude-opus-5-5"), ("gemini_cua", "gemini-4-neon")):
+        cls = agent_class(agent_type)
+        assert cls.from_eval_args().model == default
+        assert cls.from_eval_args(**eval_kwargs(cls, model_checkpoint="m", temperature=0.5)).model == "m"
+        assert cls.from_eval_args().effort == "high"
+
+
+def test_claude_cua_action_mapping():
+    from agent.actions import BrowserNav, KeyboardPress, MouseClick, ScrollAt
+    from agent.claude_cua import to_env_action
+
+    assert to_env_action("double_click", {"coordinate": [10, 20]}) == MouseClick(x=10, y=20, button="left", click_type="double")
+    assert to_env_action("key", {"text": "ctrl+Return"}) == KeyboardPress(key="Control+Enter")
+    assert to_env_action("scroll", {"coordinate": [5, 6], "scroll_direction": "down", "scroll_amount": 2}) == \
+        ScrollAt(x=5, y=6, delta_x=0, delta_y=200)
+    assert to_env_action("tab_focus", {"index": 1}) == BrowserNav(nav_type="tab_focus", index=1)
+    with pytest.raises(ValueError):
+        to_env_action("left_click", {"coordinate": [1, 2], "text": "shift"})
+
+
+def test_gemini_cua_action_mapping():
+    from agent.actions import BrowserNav, Goto, KeyboardPress, KeyboardType, MouseButton, MouseClick
+    from agent.gemini_cua import to_env_actions
+
+    # 0-999 grid -> pixels, clamped inside the viewport.
+    assert to_env_actions("click", {"x": 500, "y": 999}, 1280, 720) == [MouseClick(x=640.0, y=718.0, button="left", click_type="single")]
+    assert to_env_actions("type", {"text": "hi", "press_enter": True}, 1280, 720) == [KeyboardType(text="hi"), KeyboardPress(key="Enter")]
+    assert to_env_actions("hotkey", {"keys": ["ctrl", "a"]}, 1280, 720) == [KeyboardPress(key="Control+a")]
+    assert to_env_actions("navigate", {"url": "example.com"}, 1280, 720) == [Goto(url="https://example.com")]
+    assert to_env_actions("go_forward", {}, 1280, 720) == [BrowserNav(nav_type="go_forward", index=-1)]
+    assert to_env_actions("mouse_down", {"x": 0, "y": 0}, 1280, 720) == [MouseButton(x=1.0, y=1.0, event="down")]
