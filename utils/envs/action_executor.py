@@ -23,6 +23,7 @@ from agent.actions import (
     MouseDragAndDrop,
     MouseMove,
     Noop,
+    ReadPageAnswerQuestion,
     ReportInfeasible,
     Scroll,
     ScrollAt,
@@ -99,6 +100,8 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
         if isinstance(action, BrowserNav):
             if action.nav_type == "go_back":
                 page.go_back(timeout=30000)
+            elif action.nav_type == "go_forward":
+                page.go_forward(timeout=30000)
             elif action.nav_type == "new_tab":
                 page.context.new_page()
             elif action.nav_type == "tab_focus":
@@ -108,11 +111,12 @@ def execute_action(page, action: ALL_ACTIONS) -> tuple[bool, str]:
             return True, ""
 
         if isinstance(action, Noop):
-            time.sleep(5)
+            time.sleep(5 if action.wait_s is None else action.wait_s)
             return True, ""
 
         # Agent-side bookkeeping only -- nothing to do in the browser.
-        if isinstance(action, (SendMsgToUser, ReportInfeasible, MemorizeFact, AskUserQuestion)):
+        if isinstance(action, (SendMsgToUser, ReportInfeasible, MemorizeFact, AskUserQuestion,
+                               ReadPageAnswerQuestion)):
             return True, ""
 
         return False, f"Unknown action type: {type(action)}"

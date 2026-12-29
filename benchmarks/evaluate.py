@@ -120,6 +120,7 @@ def get_trajectory(
         "qwen_vllm",
         "qwen_vllm_axtree",
         "fara15",
+        "fara15_rl",
         "molmoweb2",
         "qwen35_computer_use",
     ],
@@ -150,7 +151,7 @@ def get_trajectory(
     # not use this repo's 1280x720 default. Coordinates are normalised either
     # way, but grounding is calibrated to that resolution.
     viewport = {}
-    if agent_type == "fara15":
+    if agent_type in ("fara15", "fara15_rl"):
         from agent.fara15_vllm import FARA15_VIEWPORT_HEIGHT, FARA15_VIEWPORT_WIDTH
         viewport = {
             "viewport_width": FARA15_VIEWPORT_WIDTH,
@@ -277,6 +278,23 @@ def get_trajectory(
                 max_past_steps=0,      # unbounded text history
                 preserve_aged_text=False,
                 image_text_newline=False,
+            )
+        elif agent_type == "fara15_rl":
+            # A Fara-1.5 checkpoint trained with rl/ (ROLLOUT_AGENT=fara15): the exact prompt and
+            # actions of RL (agent/fara15_rl.py, microsoft/fara's Fara15Agent), read-page answered
+            # from the live page. Sampled with the eval defaults, like the other RL checkpoints.
+            from agent.fara15_rl import FaraRLAgent
+            from utils.envs.page_markdown import get_page_markdown
+            base = (endpoint_or_checkpoint or "http://localhost:8005").rstrip("/")
+            endpoint = f"{base}/v1" if not base.endswith("/v1") else base
+            agent = FaraRLAgent(
+                endpoint=endpoint,
+                temperature=sampling_temperature,
+                top_p=sampling_top_p,
+                page_markdown_fn=lambda: get_page_markdown(env.page),  # env.page follows tab switches
+                # Eval variants against guangy's harness; unset = the RL agent as trained.
+                action_text=os.environ.get("FARA_ACTION_TEXT", ""),
+                full_url=os.environ.get("FARA_FULL_URL", "0") == "1",
             )
         elif agent_type == "molmoweb2":
             from agent.molmoweb2_vllm import Molmoweb2VLLMAgent
@@ -421,6 +439,7 @@ def get_trajectories(
         "qwen_vllm",
         "qwen_vllm_axtree",
         "fara15",
+        "fara15_rl",
         "molmoweb2",
         "qwen35_computer_use",
     ],

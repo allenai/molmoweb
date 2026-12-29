@@ -215,9 +215,12 @@ class Noop(BaseModel):
     noop_reason: Literal["loading", "captcha", "unsupported_keypress", "retrying_after_api_error"] = Field(
         description="Reason for no-op."
     )
+    # Seconds the executor waits; None = NOOP_WAIT_MS. Set by FaraRLAgent's `wait`.
+    wait_s: float | None = Field(default=None, description="Seconds to wait; None = default.")
 
     def __str__(self) -> str:
-        return f"{self.name}(wait_ms={NOOP_WAIT_MS})"
+        wait_ms = NOOP_WAIT_MS if self.wait_s is None else int(self.wait_s * 1000)
+        return f"{self.name}(wait_ms={wait_ms})"
 
     def describe(self, **_) -> str:
         if self.noop_reason == "loading":
@@ -261,6 +264,21 @@ class MemorizeFact(BaseModel):
         return f"memorize fact: {self.fact!r}"
 
 
+class ReadPageAnswerQuestion(BaseModel):
+    """Answer a question from the page's text (Fara's read_page_answer_question). The agent reads the
+    page and asks the model itself, so the executor does nothing. Logged the way microsoft/fara's
+    Fara15Agent logs it, so the logs and judges see what the page said."""
+    name: ClassVar[str] = "read_page_answer_question"
+    question: str = Field(description="The question the model asked about the page.")
+    answer: str = Field(default="", description="The extract call's raw reply.")
+
+    def __str__(self) -> str:
+        return f"I read the page to answer: {self.question}\nAnswer: {self.answer}"
+
+    def describe(self, **_) -> str:
+        return str(self)
+
+
 class AskUserQuestion(BaseModel):
     """Surface a clarifying question to the user. Does not touch the browser."""
     name: ClassVar[str] = "ask_user_question"
@@ -286,7 +304,7 @@ class ReportInfeasible(BaseModel):
 
 class BrowserNav(BaseModel):
     name: ClassVar[str] = "browser_nav"
-    nav_type: Literal["go_back", "new_tab", "tab_focus"] = Field(
+    nav_type: Literal["go_back", "go_forward", "new_tab", "tab_focus"] = Field(
         description="Browser navigation type."
     )
     index: int = Field(description="Tab index for tab_focus, -1 otherwise.")
@@ -299,6 +317,8 @@ class BrowserNav(BaseModel):
     def describe(self, **_) -> str:
         if self.nav_type == "go_back":
             return "go back to previous page"
+        elif self.nav_type == "go_forward":
+            return "go forward to next page"
         elif self.nav_type == "new_tab":
             return "open a new blank tab"
         return f"switch to tab {self.index}"
@@ -308,7 +328,7 @@ ALL_ACTIONS = Union[
     Click, MouseClick, MouseMove, HoverAt, MouseDragAndDrop,
     Scroll, ScrollAt, KeyboardType, KeyboardPress, GeminiTypeTextAt,
     SelectAll, Goto, Noop, BrowserNav, SendMsgToUser, ReportInfeasible,
-    MemorizeFact, AskUserQuestion, FindInPage,
+    MemorizeFact, AskUserQuestion, FindInPage, ReadPageAnswerQuestion,
 ]
 
 AXTREE_ACTIONS = Union[
